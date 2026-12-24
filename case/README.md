@@ -13,10 +13,11 @@ checks that no parts collide, that the front, board and back of the foot come ou
 
 ## How it works
 - **Head:** a stack of 12 wooden frames, glued, with the back glued on. The board goes in from the front.
-  Its displays touch the acrylic; frame 5 has a 3 mm lip that holds the board from behind (with a strip of foam).
-  The board's corner holes are not used.
+  Four pads of 3 layers, glued to the back of the mask, press on its free edges (above the displays and in the lower
+  corners beside the UCN5833A); frame 5 has a 3 mm lip that holds it from behind (with a strip of foam). The displays sit
+  2 mm behind the acrylic, the socketed UCN5833A keeps 1 mm off the mask. The board's corner holes are not used.
 - **Front:** red acrylic, and behind it a wooden mask with a window over the displays only: the board, the UCN5833A and
-  the capacitor stay hidden. Both are held by 4 × M3×12 into nuts in frame 2, so they come off as one.
+  the capacitor stay hidden. Both are held by 4 × M3×12 into nuts in frame 2, so they come off as one with the pads.
 - **Cables:** behind the board the frames are open at the bottom across 76 mm, and so is the top of the foot. The plugs on the
   two pin strips at the lower corners point backwards, their wires go straight down into the foot. Nothing to unsolder.
 - **Foot:** finger-jointed box, glued; the head stands in it with tabs. The back is held by 2 × M3×10 in nut blocks and
@@ -29,9 +30,11 @@ checks that no parts collide, that the front, board and back of the foot come ou
 |---|---|---|
 | Board | 92 × 134 mm (measured) | `PCB` |
 | Front of the displays above the board | 10 mm (measured) | `DISP_UP` |
-| Everything else on the front (capacitor, UCN5833A) | at most `DISP_UP` − 3 mm, so 7 mm: it must pass under the mask. The capacitor (11 mm) **comes out or lies down** | |
+| Everything else on the front | at most 8 mm high: it must pass under the mask. The capacitor (11 mm) **comes out or lies down** | |
+| UCN5833A in its socket | 8 mm high (measured), 52 × 15 mm in the middle below the displays (**place assumed**) | `UCN` |
+| Free edges of the board for the pads | 12 × 8 mm, 2 mm from the top and lower edge, 3 to 15 mm from the sides: nothing higher than the board there | `PAD` |
 | Window over the displays | the displays cover 81 × 99 mm from 22 mm above the board's lower edge (measured), sideways in the middle (**assumed**); the window has 1 mm of play around them | `DISP_WIN` |
-| Behind the board | 26 mm: pin strips with Dupont plugs (2.5 + 14) and the bend of the wires (**not measured**) | `REAR` |
+| Behind the board | 25 mm: pin strips with Dupont plugs (2.5 + 14) and the bend of the wires (**not measured**) | `REAR` |
 | Pins and plugs | at least 4 mm from the board's edges (lip 3 mm) | `LIP` |
 | Wood, acrylic | 3.0 mm each | `T`, `AT` |
 | Cell | at most 11 × 57 × 77 mm | `CELL` |
@@ -48,8 +51,9 @@ tightly. Four sheets of wood (up to 341 × 227 mm) and one piece of acrylic (113
 **Red acrylic on a blue diode laser (Falcon A10 Pro, 450 nm):** red absorbs blue light, so it cuts; clear, blue and many
 white sheets let the beam through and do not. Take **cast** acrylic (GS), not extruded (XT): it cuts cleaner and does not
 melt back together. Leave the protective film on, use air assist, cut in several passes and try the settings on a scrap
-first (LightBurn: Material Test). The fumes are unpleasant: vent them outside. A clear red sheet shows the displays best;
-"smoked" or dark red would swallow even more of their already weak light.
+first (LightBurn: Material Test). The fumes are unpleasant: vent them outside. Take PLEXIGLAS GS **3C01** "red
+transparent", the usual red for display filters: you can read through it. 3H01 is opaque, 3H55 and 3H67 are translucent
+(milky) and would blur the displays. Shops cut it to size, for example alles-aus-plexiglas.de or bervita.de.
 
 ## Assembly
 1. Glue the foot: floor, front, top and sides; not the back. Glue the four nut blocks in the back corners: the one with the
@@ -62,7 +66,8 @@ first (LightBurn: Material Test). The fumes are unpleasant: vent them outside. A
    foam tape on the floor in front.
 4. Stick a strip of 2 mm foam on the lip of frame 5. Plug the cables onto the board, feed them down into the foot and put
    the board in from the front, displays to the front.
-5. Lay the mask and the acrylic on and screw them on with 4 × M3×12.
+5. Glue the pads onto the back of the mask, three layers each, using the paper template to place them. Lay the mask and
+   the acrylic on and screw them on with 4 × M3×12.
 6. Wire as in the main README, power as in the Regie panel: USB-C socket → HW-775 IN, HW-775 OUT → 5 V of the board and
    the ESP32. Without a cell the USB-C socket goes straight to 5 V. All 32 displays at full brightness draw up to about
    2 A: wires of at least 0.5 mm². A 5000 mAh cell lasts roughly 2 hours at full brightness, longer when dimmed. Do not flash over the ESP32's USB-C

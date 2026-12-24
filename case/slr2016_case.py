@@ -16,10 +16,15 @@ TILT = 10                 # the head leans back, degrees
 PCB = (92, 134)           # board: width, height (measured)
 PCB_T = 1.6               # board thickness
 DISP_UP = 10.0            # front of the displays above the board's front face (measured, about)
-REAR = 26.0               # behind the board: the two pin strips at its lower corners with Dupont plugs (2.5 + 14) and the
+REAR = 25.0               # behind the board: the two pin strips at its lower corners with Dupont plugs (2.5 + 14) and the
                           # bend of their wires (NOT measured)
 DISP_WIN = (83, 101, 21)  # window over the displays: width, height, lower edge above the board's lower edge. The displays
                           # cover 81 x 99 mm from 22 mm up (measured), sideways in the middle (assumed); 1 mm of play
+UCN = (52, 15, 8)         # UCN5833A in its socket (DIP-40): length, width, height; middle of the board, below the displays (height measured,
+                          # place assumed). Everything outside the window must stay below the mask
+PADS = 3                  # layers of the four pads behind the mask that press the board's free edges back: the displays then sit
+                          # 2 mm behind the acrylic and the UCN5833A keeps 1 mm off the mask
+PAD = (12, 8, 31)         # pad width, height, distance of its inner edge from the middle
 LIP = 3                   # the frame behind the board reaches this far under its edge: keep pins and plugs off it
 CLEAR = 0.5               # play around the board
 WALL = 9                  # width of the frames around the board
@@ -93,7 +98,9 @@ ox, ov0, ov1 = PCB[0] / 2 + CLEAR, WALL, WALL + PCB[1] + 2 * CLEAR       # openi
 pv0 = WALL + CLEAR                                                     # lower edge of the board
 SCREWS = [(sx * (W / 2 - 4.5), v) for sx in (-1, 1) for v in (4.5, HH - 4.5)]
 
-pcb_front = AT + DISP_UP                                               # depth of the board's front face
+pcb_front = AT + T + PADS * T                                          # depth of the board's front face: on the pads
+assert pcb_front - DISP_UP >= AT + 0.5, 'displays against the acrylic: fewer pads'
+assert pcb_front - UCN[2] >= AT + T + 0.5, 'UCN5833A against the mask: more pads'
 pcb_back = pcb_front + PCB_T
 need = pcb_back + REAR
 n_rings = math.ceil((need - AT - T) / T)
@@ -128,7 +135,12 @@ for k in range(n_rings):
     rings.append(Part(f'frame {k + 1}', o, h, at=head_at(d_ring(k)), t=T))
 vents = [slot(-43.5 + 12.4 * i, v, -40.5 + 12.4 * i, v + 22) for i in range(8) for v in (14, HH - 36)]
 hback = Part('head back', head_outline(False), vents, at=head_at(d_back), t=T)
-head = [mask, *rings, hback]
+pb, pt = pv0 + PCB[1], pv0                                             # top and lower edge of the board
+pad_at = [(sx, v) for sx in (-1, 1) for v in (pt + 2, pb - 2 - PAD[1])]
+pads = [Part(f'pad {"BT"[v > pt + 50]}{"LR"[sx > 0]}{l + 1}',
+             rect(sx * PAD[2] if sx > 0 else -PAD[2] - PAD[0], v, sx * PAD[2] + PAD[0] if sx > 0 else -PAD[2], v + PAD[1]),
+             at=head_at(AT + T + l * T), t=T) for sx, v in pad_at for l in range(PADS)]
+head = [mask, *pads, *rings, hback]
 
 # ---- the foot --------------------------------------------------------------------------
 ftop = (FOOT_H * sn, FOOT_H * cs)                  # front corner at the top, (y, z)
@@ -194,8 +206,10 @@ wood = head + foot
 gn, dk, mt = (30, 110, 60), (45, 45, 50), (190, 190, 195)
 parts = [
     Part('[board]', rect(-PCB[0] / 2, pv0, PCB[0] / 2, pv0 + PCB[1]), at=head_at(pcb_front), t=PCB_T, color=gn, dummy=True),
-    Part('[displays]', rect(-dw / 2 + 0.6, pv0 + dv + 0.6, dw / 2 - 0.6, pv0 + dv + dh - 0.6), at=head_at(AT), t=DISP_UP,
+    Part('[displays]', rect(-dw / 2 + 0.6, pv0 + dv + 0.6, dw / 2 - 0.6, pv0 + dv + dh - 0.6), at=head_at(pcb_front - DISP_UP), t=DISP_UP,
          color=(60, 20, 20), dummy=True),
+    Part('[UCN5833A]', rect(-UCN[0] / 2, pt + (22 - UCN[1]) / 2, UCN[0] / 2, pt + (22 + UCN[1]) / 2), at=head_at(pcb_front - UCN[2]), t=UCN[2],
+         color=(25, 25, 28), dummy=True),
     Part('[pins and plugs]', rect(-ox + LIP + 1, ov0 + LIP + 1, ox - LIP - 1, ov1 - LIP - 1), at=head_at(pcb_back), t=REAR, color=dk, dummy=True),
     Part('[cell]', rect(-CELL[2] / 2, 9, CELL[2] / 2, 9 + CELL[1], 2), at=((0, 0, T + 0.5), X, Y, Z), t=CELL[0], color=(205, 170, 70), dummy=True),
     Part('[ESP32]', rect(ESP_X - ESP[0] / 2, esp_y0, ESP_X + ESP[0] / 2, yb - 0.3), at=((0, 0, 3 * T + 1), X, Y, Z), t=ESP[2], color=(20, 20, 24), dummy=True),
@@ -227,12 +241,12 @@ if __name__ == '__main__':
           f'{ftop[1]:.0f} high at the front, {zb:.0f} at the back')
     everything = wood + parts + [acrylic]
     print('collisions:', collisions(everything, tol=0.5) or 'none')
-    front_unit = {acrylic.name, mask.name} | {p.name for p in parts if p.name.startswith('[screw')}
+    front_unit = {acrylic.name, mask.name} | {p.name for p in pads} | {p.name for p in parts if p.name.startswith('[screw')}
     out = []
     for d in range(2, 60, 5):                       # the front comes off, then the board comes out
         out += collisions(everything, shift={n_: mul(N, -d) for n_ in front_unit})
         out += collisions([p for p in everything if p.name not in front_unit],
-                          shift={n_: mul(N, -d) for n_ in ('[board]', '[displays]', '[pins and plugs]')})
+                          shift={n_: mul(N, -d) for n_ in ('[board]', '[displays]', '[UCN5833A]', '[pins and plugs]')})
     for d in range(2, 40, 5):                       # the foot's back comes out with nothing on it
         out += collisions(everything, shift={back.name: (0, d, 0)})
     print('taking it apart:', out or 'free')
@@ -249,6 +263,8 @@ if __name__ == '__main__':
         s1.add(p, x, y, turn=t)
     for k, p in enumerate(blocks):
         s1.add(p, 234 + 16 * k, 130)
+    for k, p in enumerate(pads):
+        s1.add(p, 16 + 15 * (k % 6), 165 + 12 * (k // 6))
     s3 = Sheet(f'slr2016-{len(frame_sheets) + 1}').add(mask, 2, 2, turn=True).add(hback, 161, 2, turn=True)
     s3.add(floor, 2, 116).add(top, 116, 116).add(front, 230, 116).add(back, 230, 163)
     s4 = Sheet('slr2016-acrylic').add(acrylic, 2, 2)
@@ -264,8 +280,9 @@ if __name__ == '__main__':
     render(everything, 'slr2016-front.png', (0.45, -1, 0.35), up)
     render(everything, 'slr2016-back.png', (-0.5, 1, 0.45), up)
     ex = {acrylic.name: mul(N, -70), mask.name: mul(N, -45), back.name: (0, 70, 0), 'side R': (60, 0, 0)}
-    ex.update({p.name: mul(N, -25) for p in parts if p.name in ('[board]', '[displays]', '[pins and plugs]')})
+    ex.update({p.name: mul(N, -25) for p in parts if p.name in ('[board]', '[displays]', '[UCN5833A]', '[pins and plugs]')})
+    ex.update({p.name: mul(N, -45) for p in pads})
     ex.update({p.name: mul(N, -90) for p in parts if p.name.startswith('[screw')})
     render(everything, 'slr2016-exploded.png', (0.9, -0.8, 0.55), up, explode=ex)
-    render([p for p in foot + parts if p is not top and p.name not in ('[board]', '[displays]', '[pins and plugs]')
+    render([p for p in foot + parts if p is not top and p.name not in ('[board]', '[displays]', '[UCN5833A]', '[pins and plugs]')
             and not p.name.startswith('[screw')], 'slr2016-foot.png', (-0.55, 0.9, 0.9), up)
