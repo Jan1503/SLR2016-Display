@@ -113,11 +113,11 @@ void drawWeather(uint8_t firstRow) {
   }
   snprintf(line, sizeof(line), "%.1f" GLYPH_STR_DEG_C " %s", w.temp, weather::describe(w.code, settings.german));
   screen.setRow(firstRow + 1, line, 0);
-  snprintf(line, sizeof(line), "Wind %u km/h", w.windKmh);   // humidity left out: no room to name it
+  snprintf(line, sizeof(line), "Wind %u km/h", w.windKmh);
   screen.setRow(firstRow + 2, line, 0);
-  // today and tomorrow: low/high and chance of rain, under a heading
-  snprintf(line, sizeof(line), "%-3s%7s%6s", "", settings.german ? "min/max" : "lo/hi", settings.german ? "Regen" : "rain");
-  screen.setRow(firstRow + 3, line);
+  snprintf(line, sizeof(line), settings.german ? "Luftfeuchte %u%%" : "Humidity %u%%", w.humidity);
+  screen.setRow(firstRow + 3, line, 0);
+  // today and tomorrow: T low/high, R chance of rain, in fixed columns
   tm t;
   const bool timeOk = localTime(t);
   for (uint8_t i = 0; i < 2; i++) {
@@ -126,7 +126,8 @@ void drawWeather(uint8_t firstRow) {
     char temps[16], rain[8];
     snprintf(temps, sizeof(temps), "%d/%d" GLYPH_STR_DEG_C, d.tMin, d.tMax);
     snprintf(rain, sizeof(rain), "%u%%", d.rainPct);
-    snprintf(line, sizeof(line), "%-3s%7s%6s", label, temps, rain);
+    snprintf(line, sizeof(line), "%-3sT%6s R%4s", label, temps, rain);
+    if (strlen(line) > Screen::COLS) snprintf(line, sizeof(line), "%-3sT%s R%s", label, temps, rain);   // hard frost
     screen.setRow(firstRow + 4 + i, line);
   }
 }
