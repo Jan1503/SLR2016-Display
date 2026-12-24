@@ -133,7 +133,7 @@ $('tickerMs').oninput=e=>$('msv').textContent=e.target.value+' ms';
 $('tz').onchange=e=>post({tz:e.target.value});
 function lines(){return [...document.querySelectorAll('#lines input')].map(e=>e.value).join('\n').replace(/\n+$/,'');}
 function sendText(){post({text:lines(),mode:1});}
-function clearLines(){document.querySelectorAll('#lines input').forEach(e=>e.value='');}
+function clearLines(){document.querySelectorAll('#lines input').forEach(e=>e.value='');post({text:''});}
 async function notify(){await fetch('/api/notify',{method:'POST',body:enc({text:$('msg').value,s:$('msgs').value})});setTimeout(poll,300);}
 async function search(){
  const r=await (await fetch('https://geocoding-api.open-meteo.com/v1/search?count=6&language=de&name='+encodeURIComponent($('q').value))).json();
