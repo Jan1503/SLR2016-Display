@@ -13,6 +13,9 @@ constexpr uint8_t OFF_DRUM_FLAPS = 6;
 constexpr uint32_t FLAP_MS = 40;       // one flap
 constexpr uint32_t WAVE_COL_MS = 15;   // start delay per column ...
 constexpr uint32_t WAVE_ROW_MS = 30;   // ... and per row: the change runs over the board
+// Decrypt: every changed cell scrambles at once and locks in at its own random moment
+constexpr char NOISE[] = "#$%&*+/<=>?@\\^~!0123456789";
+constexpr uint8_t NOISE_LEN = sizeof(NOISE) - 1;
 
 int drumIndex(char c) {
   for (uint8_t i = 0; i < DRUM_LEN; i++)
@@ -119,8 +122,11 @@ void Screen::put(uint16_t pos, char c, bool animate) {
   const char from = shown_[pos];
   ring_[pos] = isDigit(from) && isDigit(c);
   const bool idle = steps_[pos] == 0;
-  steps_[pos] = decrypt_ && !ring_[pos] ? 4 + esp_random() % 11 : maxSteps(from, c);
-  if (idle) {
+  const bool scramble = decrypt_ && !ring_[pos];
+  steps_[pos] = scramble ? 6 + esp_random() % 30 : maxSteps(from, c);   // 0.25 .. 1.4 s
+  if (idle && scramble) {
+    due_[pos] = millis();
+  } else if (idle) {
     const uint16_t row = pos / COLS, col = pos % COLS;
     due_[pos] = millis() + col * WAVE_COL_MS + row * WAVE_ROW_MS;
   }
@@ -160,7 +166,7 @@ uint8_t Screen::maxSteps(char from, char to) {
 // The flap k positions before the target
 char Screen::flapBefore(char target, uint8_t k, bool digitRing, uint16_t cell) const {
   if (digitRing) return '0' + ((target - '0' - k) % 10 + 10) % 10;
-  if (decrypt_) return DRUM[1 + (k * 37 + cell * 11 + static_cast<uint8_t>(target)) % (DRUM_LEN - 1)];   // noise
+  if (decrypt_) return NOISE[(k * 37 + cell * 11 + static_cast<uint8_t>(target)) % NOISE_LEN];
   const int b = drumIndex(target);
   if (b < 0) return DRUM[1 + (k * 7 + target) % (DRUM_LEN - 1)];
   return DRUM[(b - k + DRUM_LEN * 2) % DRUM_LEN];
