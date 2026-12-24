@@ -1,76 +1,223 @@
-// 32 SLR2016 dot-matrix displays (16 x 8 characters) behind a UCN5833A,
-// driven by an ESP32-S3. Serial console at 115200 baud, type "help".
+// SLR2016-Display: 32 SLR2016 dot-matrix displays (16 x 8 characters) behind a
+// UCN5833A, driven by an ESP32-S3.
+//
+// Everything that draws runs in loop(): the web server, the views and the
+// display driver. Only the weather is fetched in a task of its own.
 #include <Arduino.h>
+#include <time.h>
 
-#include "config.h"
+#include "App.h"
+#include "Net.h"
 #include "SLO2016Bank.h"
+#include "Screen.h"
+#include "Settings.h"
+#include "Weather.h"
+#include "config.h"
 
-static SLO2016Bank disp;
+namespace {
 
-struct Marquee {
-  bool     active = false;
-  String   text;
-  int32_t  offset = 0;
-  uint32_t last = 0;
-};
-static Marquee  marquee[SLO2016Bank::ROWS];
-static uint16_t scrollMs = 120;
-static bool     identMode = false;
+SLO2016Bank bank;
+Screen screen;
+
+bool identMode = false;          // serial set-up: the screen does not draw meanwhile
+char message[241] = "";
+uint32_t messageUntil = 0;
+int32_t tickerOffset = 0;
+uint32_t tickerStepMs = 0;
+Mode lastMode = Mode::Clock;
+uint32_t bootMs = 0;
 
 // ---------------------------------------------------------------------
-static void printHelp() {
-  Serial.println(F(
-    "\nCommands:\n"
-    "  print <text>        text from position 0 (wraps over rows)\n"
-    "  row <n> <text>      row n (0..), left aligned\n"
-    "  center <n> <text>   row n, centred\n"
-    "  at <pos> <text>     text from character position pos\n"
-    "  scroll <n> <text>   ticker in row n\n"
-    "  speed <ms>          ticker speed\n"
-    "  stop                stop the tickers\n"
-    "  clear               clear everything\n"
-    "  fill <c>            every digit shows c\n"
-    "  chars               character set 0..127\n"
-    "  bright <0..100>     brightness\n"
-    "  bench               time a full rewrite\n"
-    "\nSet-up:\n"
-    "  chain               test the shift register through OUT32\n"
-    "  ident               every UCN5833A output shows 'Qnn '\n"
-    "  flip                reverse the digit order (text mirrored)\n"
-    "  order n1 .. n32     Q numbers in physical order (left->right, top->bottom)\n"
-    "  map                 show the mapping\n"
-    "  map <disp> <Q>      give display (1..32) output Q (1..32)\n"
-    "  save                store mapping and flip\n"
-    "  reset               mapping back to 1:1\n"
-    "  raw <Q> <adr> <code> write one raw character\n"));
+//  Text for the glass: UTF-8 umlauts become two letters, the rest of
+//  what the displays cannot show becomes '?'.
+// ---------------------------------------------------------------------
+void toGlass(const char* in, char* out, size_t size) {
+  size_t n = 0;
+  auto add = [&](const char* s) { while (*s && n + 1 < size) out[n++] = *s++; };
+  for (const uint8_t* p = reinterpret_cast<const uint8_t*>(in); *p && n + 1 < size;) {
+    if (*p < 0x80) { out[n++] = *p++; continue; }
+    if (p[0] == 0xC3 && p[1]) {
+      switch (p[1]) {
+        case 0x84: add("Ae"); break;  case 0xA4: add("ae"); break;
+        case 0x96: add("Oe"); break;  case 0xB6: add("oe"); break;
+        case 0x9C: add("Ue"); break;  case 0xBC: add("ue"); break;
+        case 0x9F: add("ss"); break;
+        default: add("?");
+      }
+      p += 2;
+      continue;
+    }
+    if (p[0] == 0xC2 && p[1] == 0xB0) { add("'"); p += 2; continue; }  // degree sign
+    add("?");                                                           // skip the sequence
+    p++;
+    while ((*p & 0xC0) == 0x80) p++;
+  }
+  out[n] = 0;
 }
 
-static void printMap() {
-  Serial.printf("Digit order: A1A0=00 is %s\n", disp.digitReversed() ? "right" : "left");
-  for (uint8_t r = 0; r < SLO2016Bank::ROWS; r++) {
-    Serial.printf("Row %u:", r);
-    for (uint8_t c = 0; c < DISPLAYS_PER_ROW; c++)
-      Serial.printf(" %u", disp.getMap(r * DISPLAYS_PER_ROW + c) + 1);
-    Serial.println();
+// ---------------------------------------------------------------------
+//  Views
+// ---------------------------------------------------------------------
+const char* const DAYS_DE[] = {"So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"};
+const char* const DAYS_EN[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
+
+bool localTime(tm& t) {
+  time_t now = time(nullptr);
+  localtime_r(&now, &t);
+  return t.tm_year + 1900 >= 2025;
+}
+
+const char* dayName(int wday) { return settings.german ? DAYS_DE[wday % 7] : DAYS_EN[wday % 7]; }
+
+void drawSetup() {
+  char line[24];
+  screen.setRow(0, settings.german ? "WLAN einrichten" : "WiFi set-up", 0);
+  screen.setRow(1, "");
+  screen.setRow(2, settings.german ? "Netzwerk:" : "Network:", 0);
+  screen.setRow(3, net::setupSsid(), 0);
+  screen.setRow(4, settings.german ? "Schluessel:" : "Key:", 0);
+  screen.setRow(5, net::setupKey(), 0);
+  screen.setRow(6, "");
+  snprintf(line, sizeof(line), "192.168.4.1");
+  screen.setRow(7, line, 0);
+}
+
+void drawWeather(uint8_t firstRow) {
+  char line[40];
+  const weather::Data w = weather::get();
+  if (!settings.place[0]) {
+    screen.setRow(firstRow, "");
+    screen.setRow(firstRow + 1, settings.german ? "Ort fuer Wetter" : "Set a place for", 0);
+    screen.setRow(firstRow + 2, settings.german ? "im Web waehlen:" : "the weather at", 0);
+    screen.setRow(firstRow + 3, net::online() ? net::address().c_str() : "", 0);
+    screen.setRow(firstRow + 4, "");
+    return;
+  }
+  toGlass(settings.place, line, 17);
+  screen.setRow(firstRow, line, 0);
+  if (!w.valid) {
+    screen.setRow(firstRow + 1, settings.german ? "Wetter laedt" : "Loading weather", 0);
+    for (uint8_t r = firstRow + 2; r < firstRow + 5; r++) screen.setRow(r, "");
+    return;
+  }
+  snprintf(line, sizeof(line), "%.1fC %s", w.temp, weather::describe(w.code, settings.german));
+  screen.setRow(firstRow + 1, line, 0);
+  snprintf(line, sizeof(line), "Wind %ukm/h %u%%", w.windKmh, w.humidity);
+  screen.setRow(firstRow + 2, line, 0);
+  tm t;
+  const bool timeOk = localTime(t);
+  for (uint8_t i = 0; i < 2; i++) {
+    const weather::Day& d = w.days[i];
+    const char* label = timeOk ? dayName(t.tm_wday + i) : (i ? "+1" : "0");
+    snprintf(line, sizeof(line), "%-3s%3d/%3dC%4u%%", label, d.tMin, d.tMax, d.rainPct);
+    screen.setRow(firstRow + 3 + i, line);
   }
 }
 
-static void leaveIdent() {
-  if (!identMode) return;
-  identMode = false;
-  disp.forceRefresh();
+void drawClockRows(uint8_t dateRow, uint8_t timeRow) {
+  char line[40];
+  tm t;
+  if (localTime(t)) {
+    snprintf(line, sizeof(line), "%s %02d.%02d.%04d", dayName(t.tm_wday), t.tm_mday, t.tm_mon + 1,
+             t.tm_year + 1900);
+    screen.setRow(dateRow, line, 0);
+    snprintf(line, sizeof(line), "%02d:%02d:%02d", t.tm_hour, t.tm_min, t.tm_sec);
+    screen.setRow(timeRow, line, 0);
+  } else {
+    screen.setRow(dateRow, net::online() ? (settings.german ? "Zeit kommt ..." : "Getting time")
+                                         : (settings.german ? "Kein WLAN" : "No WiFi"), 0);
+    screen.setRow(timeRow, "--:--:--", 0);
+  }
 }
 
-// Returns the rest after the first space and sets num to the number before it
-static String splitNum(const String& s, long& num) {
+void drawClock() {
+  drawClockRows(0, 1);
+  screen.setRow(2, "");
+  drawWeather(3);
+}
+
+void drawText() {
+  char glass[sizeof(settings.text) * 2];
+  toGlass(settings.text, glass, sizeof(glass));
+  const char* p = glass;
+  for (uint8_t r = 0; r < Screen::ROWS; r++) {
+    char line[Screen::COLS + 1];
+    size_t n = 0;
+    while (*p && *p != '\n') {
+      if (n < Screen::COLS) line[n++] = *p;
+      p++;
+    }
+    if (*p == '\n') p++;
+    line[n] = 0;
+    screen.setRow(r, line);
+  }
+}
+
+void drawTicker() {
+  drawClockRows(0, 1);
+  screen.setRow(2, "");
+  char glass[sizeof(settings.ticker) * 2];
+  toGlass(settings.ticker, glass, sizeof(glass));
+  const int32_t len = strlen(glass), cols = Screen::COLS;
+  if ((int32_t)(millis() - tickerStepMs) >= 0) {
+    tickerStepMs = millis() + settings.tickerMs;
+    if (++tickerOffset > len + cols) tickerOffset = 0;
+  }
+  char line[Screen::COLS + 1];
+  for (int32_t c = 0; c < cols; c++) {
+    const int32_t i = tickerOffset + c - cols;   // the text enters from the right
+    line[c] = (i >= 0 && i < len) ? glass[i] : ' ';
+  }
+  line[cols] = 0;
+  screen.setRow(4, line, -1, false);
+  for (uint8_t r : {3, 5, 6, 7}) screen.setRow(r, "");
+}
+
+void draw() {
+  if (messageUntil && (int32_t)(millis() - messageUntil) < 0) {
+    screen.setWrapped(message);
+    return;
+  }
+  messageUntil = 0;
+  if (millis() - bootMs < 2500) return;   // the boot screen stays a moment
+  if (net::inSetup()) { drawSetup(); return; }
+  if (settings.mode != lastMode) {
+    lastMode = settings.mode;
+    tickerOffset = 0;
+  }
+  switch (settings.mode) {
+    case Mode::Clock:  drawClock(); break;
+    case Mode::Text:   drawText(); break;
+    case Mode::Ticker: drawTicker(); break;
+  }
+}
+
+// ---------------------------------------------------------------------
+//  Serial console: set-up of the board
+// ---------------------------------------------------------------------
+String splitNum(const String& s, long& num) {
   int sp = s.indexOf(' ');
   num = (sp < 0 ? s : s.substring(0, sp)).toInt();
   return sp < 0 ? String() : s.substring(sp + 1);
 }
 
-static void stopScroll() { for (auto& m : marquee) m.active = false; }
+void printMap() {
+  Serial.printf("Digit order: A1A0=00 is %s\n", bank.digitReversed() ? "right" : "left");
+  for (uint8_t r = 0; r < SLO2016Bank::ROWS; r++) {
+    Serial.printf("Row %u:", r);
+    for (uint8_t c = 0; c < DISPLAYS_PER_ROW; c++)
+      Serial.printf(" %u", bank.getMap(r * DISPLAYS_PER_ROW + c) + 1);
+    Serial.println();
+  }
+}
 
-static void handleCommand(String line) {
+void leaveIdent() {
+  if (!identMode) return;
+  identMode = false;
+  bank.forceRefresh();
+}
+
+void handleCommand(String line) {
   line.trim();
   if (!line.length()) return;
   int sp = line.indexOf(' ');
@@ -78,51 +225,64 @@ static void handleCommand(String line) {
   String arg = sp < 0 ? String() : line.substring(sp + 1);
   cmd.toLowerCase();
 
-  if (cmd == "help" || cmd == "?") { printHelp(); return; }
-
-  if (cmd == "chain") {
-#if PIN_SR_OUT < 0
-    Serial.println(F("PIN_SR_OUT is not configured."));
-#else
-    const uint32_t patterns[] = {0x00000000, 0xFFFFFFFF, 0xAAAAAAAA, 0x55555555, 0x12345678, 0x80000001};
-    bool allOk = true;
-    for (uint32_t p : patterns) {
-      uint32_t r;
-      bool ok = disp.chainTest(p, r);
-      allOk &= ok;
-      Serial.printf("  sent %08lX  read %08lX  %s\n", (unsigned long)p, (unsigned long)r, ok ? "OK" : "ERROR");
-    }
-    Serial.println(allOk ? F("Shift register OK (SI, CLK, OUT32, 32 stages).")
-                         : F("Error: check levels and wiring of SI, CLK and OUT32."));
-#endif
-    return;
-  }
-  if (cmd == "ident") {
-    stopScroll();
+  if (cmd == "help" || cmd == "?") {
+    Serial.println(F(
+        "\nCommands:\n"
+        "  say <text>          message for 15 s\n"
+        "  bright <0..100>     brightness\n"
+        "  status              network and version\n"
+        "  bench               time a full rewrite\n"
+        "  wifi <ssid> <pass>  join a network\n"
+        "Set-up of the board:\n"
+        "  ident               every UCN5833A output shows 'Qnn '\n"
+        "  flip                reverse the digit order\n"
+        "  order n1 .. n32     Q numbers from top left to bottom right\n"
+        "  map [<disp> <Q>]    show or change the mapping\n"
+        "  save                store mapping and flip\n"
+        "  reset               mapping back to 1:1\n"
+        "  raw <Q> <adr> <code> write one raw character\n"
+        "  chain               test the shift register through OUT32\n"
+        "  done                leave ident/raw"));
+  } else if (cmd == "say") {
+    leaveIdent();
+    app::notify(arg.c_str(), 15);
+  } else if (cmd == "bright") {
+    settings.bright = constrain(arg.toInt(), 0, 100);
+    settings.save();
+    app::applySettings();
+  } else if (cmd == "status") {
+    Serial.printf("Version %s, %s, IP %s, setup network %s (key %s)\n", FW_VERSION,
+                  net::online() ? "online" : "offline", net::address().c_str(),
+                  net::inSetup() ? "up" : "down", net::setupKey());
+  } else if (cmd == "wifi") {
+    int sp2 = arg.indexOf(' ');
+    strlcpy(settings.ssid, (sp2 < 0 ? arg : arg.substring(0, sp2)).c_str(), sizeof(settings.ssid));
+    strlcpy(settings.pass, sp2 < 0 ? "" : arg.substring(sp2 + 1).c_str(), sizeof(settings.pass));
+    settings.save();
+    Serial.println(F("Saved, restarting"));
+    delay(300);
+    ESP.restart();
+  } else if (cmd == "bench") {
+    leaveIdent();
+    bank.forceRefresh();
+    bank.update();
+    Serial.printf("Full rewrite (128 characters): %lu us\n", (unsigned long)bank.lastUpdateMicros());
+  } else if (cmd == "ident") {
     identMode = true;
-    disp.identify();
-    Serial.println(F("Every display shows 'Qnn '. Mirrored (' nnQ') -> 'flip'."));
-    Serial.println(F("Read the Q numbers from top left to bottom right, enter them"));
-    Serial.println(F("with 'order n1 n2 ... n32', then 'save'."));
-    return;
-  }
-  if (cmd == "flip") {
-    disp.setDigitReversed(!disp.digitReversed());
-    Serial.printf("A1A0=00 is now %s\n", disp.digitReversed() ? "right" : "left");
-    if (identMode) disp.identify();
-    return;
-  }
-  if (cmd == "map") {
+    bank.identify();
+    Serial.println(F("Every display shows 'Qnn '. Enter 'order', then 'save' and 'done'."));
+  } else if (cmd == "flip") {
+    bank.setDigitReversed(!bank.digitReversed());
+    if (identMode) bank.identify();
+    printMap();
+  } else if (cmd == "map") {
     if (arg.length()) {
-      long d; String rest = splitNum(arg, d);
-      long q = rest.toInt();
-      if (d < 1 || d > 32 || q < 1 || q > 32) { Serial.println(F("map <1..32> <1..32>")); return; }
-      disp.assign(d - 1, q - 1);
+      long d;
+      long q = splitNum(arg, d).toInt();
+      if (d >= 1 && d <= 32 && q >= 1 && q <= 32) bank.assign(d - 1, q - 1);
     }
     printMap();
-    return;
-  }
-  if (cmd == "order") {
+  } else if (cmd == "order") {
     uint8_t o[SLO2016Bank::NUM_DISPLAYS];
     const char* p = arg.c_str();
     for (uint8_t i = 0; i < SLO2016Bank::NUM_DISPLAYS; i++) {
@@ -132,81 +292,43 @@ static void handleCommand(String line) {
       o[i] = v - 1;
       p = end;
     }
-    if (!disp.setOrder(o)) { Serial.println(F("Every number 1..32 must appear exactly once")); return; }
-    leaveIdent();
+    if (!bank.setOrder(o)) { Serial.println(F("Every number 1..32 must appear exactly once")); return; }
+    if (identMode) bank.identify();
     printMap();
-    Serial.println(F("Type 'save' to keep it."));
-    return;
-  }
-  if (cmd == "save")  { disp.saveSettings(); Serial.println(F("Saved.")); return; }
-  if (cmd == "reset") { disp.resetMap(); printMap(); return; }
-  if (cmd == "raw") {
-    long q, a; String rest = splitNum(arg, q); rest = splitNum(rest, a);
-    long code = rest.toInt();
+  } else if (cmd == "save") {
+    bank.saveSettings();
+    Serial.println(F("Saved."));
+  } else if (cmd == "reset") {
+    bank.resetMap();
+    printMap();
+  } else if (cmd == "raw") {
+    long q, a;
+    String rest = splitNum(arg, q);
+    rest = splitNum(rest, a);
     if (q < 1 || q > 32 || a < 0 || a > 3) { Serial.println(F("raw <Q 1..32> <adr 0..3> <code>")); return; }
-    identMode = true;   // the frame buffer is stale until the next text command
-    disp.rawWrite(q - 1, a, code);
-    return;
-  }
-  if (cmd == "bright") { disp.setBrightness(arg.toInt()); return; }
-  if (cmd == "speed")  { scrollMs = max(10L, arg.toInt()); return; }
-  if (cmd == "stop")   { stopScroll(); return; }
-  if (cmd == "bench") {
-    leaveIdent();
-    disp.forceRefresh();
-    disp.update();
-    Serial.printf("Full rewrite (128 characters): %lu us\n", (unsigned long)disp.lastUpdateMicros());
-    return;
-  }
-
-  // ---- Text commands ----
-  leaveIdent();
-  if (cmd == "clear") { stopScroll(); disp.clear(); }
-  else if (cmd == "print") { stopScroll(); disp.clear(); disp.print(0, arg.c_str()); }
-  else if (cmd == "at") { long pos; String t = splitNum(arg, pos); disp.print(pos, t.c_str()); }
-  else if (cmd == "row" || cmd == "center") {
-    long r; String t = splitNum(arg, r);
-    if (r < 0 || r >= SLO2016Bank::ROWS) { Serial.println(F("Invalid row")); return; }
-    marquee[r].active = false;
-    disp.printRow(r, t.c_str(), cmd == "center" ? 0 : -1);
-  }
-  else if (cmd == "scroll") {
-    long r; String t = splitNum(arg, r);
-    if (r < 0 || r >= SLO2016Bank::ROWS) { Serial.println(F("Invalid row")); return; }
-    marquee[r].text = t;
-    marquee[r].offset = 0;
-    marquee[r].active = true;
-  }
-  else if (cmd == "fill") {
-    stopScroll();
-    char c = arg.length() ? arg[0] : '#';
-    for (uint16_t i = 0; i < SLO2016Bank::NUM_CHARS; i++) disp.setChar(i, c);
-  }
-  else if (cmd == "chars") {
-    stopScroll();
-    for (uint16_t i = 0; i < SLO2016Bank::NUM_CHARS; i++) disp.setRaw(i, i & 0x7F);
-    Serial.println(F("Position n shows character code n."));
-  }
-  else { Serial.println(F("Unknown command, type 'help'.")); }
-}
-
-static void tickMarquee() {
-  const uint32_t now = millis();
-  for (uint8_t r = 0; r < SLO2016Bank::ROWS; r++) {
-    Marquee& m = marquee[r];
-    if (!m.active || identMode || now - m.last < scrollMs) continue;
-    m.last = now;
-    const int32_t cols = SLO2016Bank::COLS;
-    const int32_t len = m.text.length();
-    for (int32_t c = 0; c < cols; c++) {
-      const int32_t idx = m.offset + c - cols;   // the text enters from the right
-      disp.setChar(r * cols + c, (idx >= 0 && idx < len) ? m.text[idx] : ' ');
+    identMode = true;
+    bank.rawWrite(q - 1, a, rest.toInt());
+  } else if (cmd == "chain") {
+#if PIN_SR_OUT < 0
+    Serial.println(F("PIN_SR_OUT is not configured."));
+#else
+    bool allOk = true;
+    for (uint32_t p : {0x00000000UL, 0xFFFFFFFFUL, 0xAAAAAAAAUL, 0x55555555UL, 0x12345678UL}) {
+      uint32_t r;
+      const bool ok = bank.chainTest(p, r);
+      allOk &= ok;
+      Serial.printf("  sent %08lX  read %08lX  %s\n", (unsigned long)p, (unsigned long)r, ok ? "OK" : "ERROR");
     }
-    if (++m.offset > len + cols) m.offset = 0;
+    Serial.println(allOk ? F("Shift register OK.") : F("Check SI, CLK and OUT32."));
+#endif
+  } else if (cmd == "done") {
+    leaveIdent();
+  } else {
+    Serial.println(F("Unknown command, type 'help'."));
   }
 }
 
-static void handleSerial() {
+void handleSerial() {
   static String buf;
   while (Serial.available()) {
     char c = Serial.read();
@@ -216,17 +338,57 @@ static void handleSerial() {
   }
 }
 
+}  // namespace
+
+// ---------------------------------------------------------------------
+//  app:: for the web UI
+// ---------------------------------------------------------------------
+namespace app {
+
+void applySettings() {
+  bank.setBrightness(settings.bright);
+  screen.setFlap(settings.flap);
+}
+
+void notify(const char* text, uint16_t seconds) {
+  toGlass(text, message, sizeof(message));
+  messageUntil = millis() + seconds * 1000UL;
+  if (!messageUntil) messageUntil = 1;
+}
+
+String screenText() {
+  char buf[Screen::CELLS + 1];
+  memcpy(buf, screen.target(), Screen::CELLS);
+  buf[Screen::CELLS] = 0;
+  return String(buf);
+}
+
+}  // namespace app
+
 // ---------------------------------------------------------------------
 void setup() {
   Serial.begin(115200);
-  disp.begin();
-  disp.printRow(3, "SLR2016 x 32", 0);
-  disp.printRow(4, "ready", 0);
-  disp.update();
+  settings.load();
+  bank.begin();
+  screen.begin(&bank);
+  app::applySettings();
+
+  bootMs = millis();
+  screen.setRow(3, "SLR2016", 0);
+  screen.setRow(4, "Display", 0);
+
+  net::begin();
+  weather::begin();
 }
 
 void loop() {
   handleSerial();
-  tickMarquee();
-  if (!identMode) disp.update();   // writes only what changed
+  net::loop();
+  if (identMode) return;
+  static uint32_t nextDraw = 0;
+  if ((int32_t)(millis() - nextDraw) >= 0) {
+    nextDraw = millis() + 20;
+    draw();
+    screen.tick();
+  }
 }

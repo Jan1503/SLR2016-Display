@@ -5,12 +5,29 @@ behind an Allegro UCN5833A, brought back to life with an ESP32-S3.
 
 <img src="docs/photos/ident.jpg" alt="All 32 displays showing the number of their shift register output" width="400">
 
+## What it does
+
+- **Clock and weather**: date and time from NTP, the weather from [open-meteo.com](https://open-meteo.com)
+  (no key needed): temperature, sky, wind, humidity and today and tomorrow with low, high and chance of rain
+- **Text**: up to 8 lines of 16 characters from the web UI
+- **Ticker**: a running text under the clock
+- **Messages** over everything for a while, also from scripts:
+  `http://slr2016.local/api/notify?text=Hello&s=15`
+- **Split-flap effect**: a changed digit runs through the flaps before its new character, the change
+  rolls over the board from top left; digits only turn through 0–9
+- **Web UI** with a live preview of the glass, brightness, a place search for the weather, WiFi set-up
+  and firmware update
+- German or English on the glass; umlauts become ae, oe, ue
+
+### First start
+
+Without WiFi data the board opens the network **SLR2016-Setup** and shows its key on the displays.
+Join it with a phone, the set-up page opens by itself (or go to `http://192.168.4.1`), pick your
+network and save. Afterwards the board is at `http://slr2016.local` and shows its IP for a few seconds
+after each start.
+
 ## Planned
 
-- Web UI to send text, pick modes and set the brightness
-- Clock and weather
-- Split-flap effect: on a change every digit runs through the character set until it shows the
-  right character
 - MQTT with Home Assistant discovery
 
 ## Hardware
