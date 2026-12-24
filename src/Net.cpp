@@ -8,6 +8,7 @@
 #include <WiFi.h>
 
 #include "App.h"
+#include "Mqtt.h"
 #include "Settings.h"
 #include "WebPage.h"
 #include "Weather.h"
@@ -95,6 +96,7 @@ void handleStatus() {
   JsonDocument doc;
   doc["version"] = FW_VERSION;
   doc["mode"] = static_cast<uint8_t>(settings.mode);
+  doc["on"] = settings.on;
   doc["bright"] = settings.bright;
   doc["flap"] = settings.flap;
   doc["german"] = settings.german;
@@ -111,6 +113,11 @@ void handleStatus() {
   doc["ip"] = address();
   doc["rssi"] = online() ? WiFi.RSSI() : 0;
   doc["uptime"] = millis() / 1000;
+  doc["mqttHost"] = settings.mqttHost;
+  doc["mqttPort"] = settings.mqttPort;
+  doc["mqttUser"] = settings.mqttUser;
+  doc["mqttPassSet"] = settings.mqttPass[0] != 0;
+  doc["mqtt"] = mqtt::status();
   doc["screen"] = app::screenText();
   const weather::Data w = weather::get();
   if (w.valid) {
@@ -124,7 +131,11 @@ void handleSettings() {
   const String oldPlace = settings.place;
   const String oldTz = settings.tz;
   if (server.hasArg("mode")) settings.mode = static_cast<Mode>(constrain(server.arg("mode").toInt(), 0, 2));
-  if (server.hasArg("bright")) settings.bright = constrain(server.arg("bright").toInt(), 0, 100);
+  if (server.hasArg("bright")) {
+    settings.bright = constrain(server.arg("bright").toInt(), 0, 100);
+    settings.on = true;
+  }
+  if (server.hasArg("on")) settings.on = server.arg("on") == "1";
   if (server.hasArg("flap")) settings.flap = server.arg("flap") == "1";
   if (server.hasArg("german")) settings.german = server.arg("german") == "1";
   if (server.hasArg("tickerMs")) settings.tickerMs = constrain(server.arg("tickerMs").toInt(), 30, 2000);
@@ -176,6 +187,18 @@ void handleWifi() {
   restartAtMs = millis() + 1000;
 }
 
+// MQTT broker; an empty password field keeps the stored one unless "clearPass" is sent
+void handleMqtt() {
+  copyArg("mqttHost", settings.mqttHost, sizeof(settings.mqttHost));
+  if (server.hasArg("mqttPort")) settings.mqttPort = constrain(server.arg("mqttPort").toInt(), 1, 65535);
+  copyArg("mqttUser", settings.mqttUser, sizeof(settings.mqttUser));
+  if (server.arg("mqttPass").length()) copyArg("mqttPass", settings.mqttPass, sizeof(settings.mqttPass));
+  if (server.hasArg("clearPass")) settings.mqttPass[0] = 0;
+  settings.save();
+  mqtt::configure();
+  handleStatus();
+}
+
 void handleUpdateDone() {
   const bool ok = !Update.hasError();
   server.send(ok ? 200 : 500, "text/plain", ok ? "Update OK, restarting" : Update.errorString());
@@ -221,6 +244,7 @@ void begin() {
   server.on("/api/notify", HTTP_ANY, handleNotify);
   server.on("/api/scan", HTTP_GET, handleScan);
   server.on("/api/wifi", HTTP_POST, handleWifi);
+  server.on("/api/mqtt", HTTP_POST, handleMqtt);
   server.on("/api/restart", HTTP_POST, [] {
     server.send(200, "text/plain", "restarting");
     restartAtMs = millis() + 500;

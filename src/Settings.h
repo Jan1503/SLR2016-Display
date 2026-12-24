@@ -16,11 +16,18 @@ struct Settings {
   bool german = true;                           // language on the glass
   // Display
   Mode mode = Mode::Clock;
+  bool on = true;                               // off: dark, brightness kept
   uint8_t bright = 100;
   bool flap = true;
   char text[8 * 17] = "";                       // up to 8 lines, separated by '\n'
   char ticker[241] = "";
   uint16_t tickerMs = 150;
+  uint16_t msgSec = 15;                         // messages from Home Assistant
+  // MQTT (empty host: off)
+  char mqttHost[65] = "";
+  uint16_t mqttPort = 1883;
+  char mqttUser[65] = "";
+  char mqttPass[65] = "";
 
   void load();
   void save() const;

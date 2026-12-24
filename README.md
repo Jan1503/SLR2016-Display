@@ -17,6 +17,7 @@ behind an Allegro UCN5833A, brought back to life with an ESP32-S3.
   rolls over the board from top left; digits only turn through 0–9
 - **Web UI** with a live preview of the glass, brightness, a place search for the weather, WiFi set-up
   and firmware update
+- **Home Assistant** through MQTT discovery, see below
 - German or English on the glass, with real umlauts, ß and °C from the SLR2016's own character set
 
 ### First start
@@ -26,9 +27,36 @@ Join it with a phone, the set-up page opens by itself (or go to `http://192.168.
 network and save. Afterwards the board is at `http://slr2016.local` and shows its IP for a few seconds
 after each start.
 
-## Planned
+## Home Assistant
 
-- MQTT with Home Assistant discovery
+Enter your MQTT broker (the Mosquitto add-on, for example) under **Home Assistant (MQTT)** in the web UI.
+The display then shows up in Home Assistant by itself as the device **SLR2016-Display**:
+
+| Entity | What it does |
+|---|---|
+| Light *Display* | on, off and brightness |
+| Select *Mode* | Clock, Text or Ticker |
+| Text *Text* | the 8 lines, separated by `\|` |
+| Text *Ticker* | the running text |
+| Text *Message* | shown over everything for *Message duration* seconds |
+| Switches *Split-flap*, *German* | settings |
+| Numbers *Ticker step*, *Message duration* | settings |
+| Button *Restart* | restarts the board |
+| Sensors *WiFi signal*, *IP address* | diagnostics |
+
+Messages with their own duration, for example from an automation:
+
+```yaml
+action: mqtt.publish
+data:
+  topic: slr2016/2ff798/message/set
+  payload: '{"text": "Es klingelt!", "seconds": 30}'
+```
+
+The topics start with `slr2016/` and the last six digits of the board's MAC address (here `2ff798`);
+the serial console prints them on connect, and *MQTT info* on the device page in Home Assistant
+lists them too. The board sends its state retained to
+`slr2016/xxxxxx/state` and `online`/`offline` to `slr2016/xxxxxx/status`.
 
 ## Hardware
 

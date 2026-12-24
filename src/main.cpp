@@ -7,6 +7,7 @@
 #include <time.h>
 
 #include "App.h"
+#include "Mqtt.h"
 #include "Net.h"
 #include "SLO2016Bank.h"
 #include "Screen.h"
@@ -21,6 +22,7 @@ Screen screen;
 
 bool identMode = false;          // serial set-up: the screen does not draw meanwhile
 char message[241] = "";
+char messageRaw[256] = "";   // as sent, for Home Assistant
 uint32_t messageUntil = 0;
 int32_t tickerOffset = 0;
 uint32_t tickerStepMs = 0;
@@ -399,21 +401,43 @@ void handleSerial() {
 namespace app {
 
 void applySettings() {
-  bank.setBrightness(settings.bright);
+  bank.setBrightness(settings.on ? settings.bright : 0);
   screen.setFlap(settings.flap);
 }
 
 void notify(const char* text, uint16_t seconds) {
   toGlass(text, message, sizeof(message));
+  strlcpy(messageRaw, text, sizeof(messageRaw));
   messageUntil = millis() + seconds * 1000UL;
   if (!messageUntil) messageUntil = 1;
 }
 
+const char* messageText() {
+  return messageUntil && (int32_t)(millis() - messageUntil) < 0 ? messageRaw : "";
+}
+
+// UTF-8 for the web preview: the SLR2016's own codes below 32 become what they show,
+// raw control characters would make the JSON invalid.
 String screenText() {
-  char buf[Screen::CELLS + 1];
-  memcpy(buf, screen.target(), Screen::CELLS);
-  buf[Screen::CELLS] = 0;
-  return String(buf);
+  String out;
+  out.reserve(Screen::CELLS + 32);
+  const char* t = screen.target();
+  for (uint16_t i = 0; i < Screen::CELLS; i++) {
+    const char c = t[i];
+    switch (c) {
+      case GLYPH_AE:     out += "\u00e4"; break;
+      case GLYPH_AE_BIG: out += "\u00c4"; break;
+      case GLYPH_OE:     out += "\u00f6"; break;
+      case GLYPH_OE_BIG: out += "\u00d6"; break;
+      case GLYPH_UE:     out += "\u00fc"; break;
+      case GLYPH_UE_BIG: out += "\u00dc"; break;
+      case GLYPH_SZ:     out += "\u00df"; break;
+      case GLYPH_DEG_C:  out += "\u2103"; break;
+      case GLYPH_DEG_F:  out += "\u2109"; break;
+      default:           out += (c >= 32 && c < 127) ? c : '.';
+    }
+  }
+  return out;
 }
 
 }  // namespace app
@@ -432,11 +456,13 @@ void setup() {
 
   net::begin();
   weather::begin();
+  mqtt::begin();
 }
 
 void loop() {
   handleSerial();
   net::loop();
+  mqtt::loop();
   if (identMode) return;
   tickPwmTest();
   static uint32_t nextDraw = 0;

@@ -25,11 +25,17 @@ void Settings::load() {
   german = p.getBool("german", german);
   mode = static_cast<Mode>(p.getUChar("mode", static_cast<uint8_t>(mode)));
   if (mode > Mode::Ticker) mode = Mode::Clock;
+  on = p.getBool("on", on);
   bright = p.getUChar("bright", bright);
   flap = p.getBool("flap", flap);
   getStr(p, "text", text, sizeof(text));
   getStr(p, "ticker", ticker, sizeof(ticker));
   tickerMs = p.getUShort("tickerMs", tickerMs);
+  msgSec = p.getUShort("msgSec", msgSec);
+  getStr(p, "mqttHost", mqttHost, sizeof(mqttHost));
+  mqttPort = p.getUShort("mqttPort", mqttPort);
+  getStr(p, "mqttUser", mqttUser, sizeof(mqttUser));
+  getStr(p, "mqttPass", mqttPass, sizeof(mqttPass));
   p.end();
 }
 
@@ -45,10 +51,16 @@ void Settings::save() const {
   p.putFloat("lon", lon);
   p.putBool("german", german);
   p.putUChar("mode", static_cast<uint8_t>(mode));
+  p.putBool("on", on);
   p.putUChar("bright", bright);
   p.putBool("flap", flap);
   p.putString("text", text);
   p.putString("ticker", ticker);
   p.putUShort("tickerMs", tickerMs);
+  p.putUShort("msgSec", msgSec);
+  p.putString("mqttHost", mqttHost);
+  p.putUShort("mqttPort", mqttPort);
+  p.putString("mqttUser", mqttUser);
+  p.putString("mqttPass", mqttPass);
   p.end();
 }

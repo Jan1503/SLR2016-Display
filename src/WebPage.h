@@ -79,6 +79,16 @@ small{color:var(--dim)}
 <button class="main" onclick="wifi()" style="width:100%">Save and restart</button>
 </section>
 
+<section><h2>Home Assistant (MQTT)</h2>
+<div id="mqttNow"></div>
+<label><span>Broker</span><input type="text" id="mqttHost" placeholder="e.g. 192.168.1.10, empty: off"></label>
+<label><span>Port</span><input type="number" id="mqttPort" min="1" max="65535"></label>
+<label><span>User</span><input type="text" id="mqttUser" autocomplete="off"></label>
+<label><span>Password</span><input type="password" id="mqttPass" autocomplete="new-password"></label>
+<button class="main" onclick="mqtt()" style="width:100%">Save</button>
+<small>Home Assistant finds the display by itself through MQTT discovery.</small>
+</section>
+
 <section><h2>Firmware</h2>
 <div id="ver"></div>
 <div class="row"><input type="file" id="fw" accept=".bin"><button onclick="upload()">Update</button></div>
@@ -95,10 +105,11 @@ const editing=()=>{const a=document.activeElement;
 const enc=o=>new URLSearchParams(o);
 async function post(o){busy++;try{const r=await fetch('/api/settings',{method:'POST',body:enc(o)});show(await r.json());}finally{busy--;}}
 function show(s){
- st=s;const G={'\x14':'ä','\x15':'Ä','\x17':'Ö','\x18':'ö','\x19':'Ü','\x1a':'ü','\x1b':'℃','\x1c':'℉','\x1d':'ß'};
- $('glass').textContent=(s.screen.replace(/[\x00-\x1f]/g,c=>G[c]||'·').match(/.{1,16}/g)||[]).join('\n');
+ st=s;$('glass').textContent=(s.screen.match(/.{1,16}/g)||[]).join('\n');
  document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('on',b.dataset.mode==s.mode));
  $('placeNow').textContent=s.place?`${s.place}${s.temp!==undefined?': '+s.temp.toFixed(1)+' °C, '+s.weather:''}`:'No place set.';
+ $('mqttNow').textContent='Status: '+s.mqtt;
+ $('mqttPass').placeholder=s.mqttPassSet?'(stored, empty keeps it)':'';
  $('wifiNow').textContent=s.online?`Connected to ${s.ssid}, ${s.ip} (${s.rssi} dBm)`:'Not connected.';
  $('ver').textContent='Version '+s.version+', up '+Math.floor(s.uptime/3600)+' h';
  if(editing())return;
@@ -106,6 +117,7 @@ function show(s){
  $('ticker').value=s.ticker;$('tickerMs').value=s.tickerMs;$('msv').textContent=s.tickerMs+' ms';
  const l=s.text.split('\n');document.querySelectorAll('#lines input').forEach((e,i)=>e.value=l[i]||'');
  $('tz').value=s.tz;
+ $('mqttHost').value=s.mqttHost;$('mqttPort').value=s.mqttPort;$('mqttUser').value=s.mqttUser;
  $('ssid').value=$('ssid').value||s.ssid;$('host').value=$('host').value||s.host;
 }
 // one request at a time: the board serves them one after the other, a click must not queue behind polls
@@ -137,4 +149,5 @@ function upload(){const f=$('fw').files[0];if(!f)return;const x=new XMLHttpReque
  x.upload.onprogress=e=>$('up').textContent=Math.round(e.loaded*100/e.total)+' %';
  x.onload=()=>$('up').textContent=x.responseText;x.open('POST','/update');x.send(d);}
 poll();setInterval(poll,2000);
+async function mqtt(){busy++;try{const r=await fetch('/api/mqtt',{method:'POST',body:enc({mqttHost:$('mqttHost').value,mqttPort:$('mqttPort').value,mqttUser:$('mqttUser').value,mqttPass:$('mqttPass').value})});$('mqttPass').value='';show(await r.json());}finally{busy--;}}
 </script></body></html>)rawliteral";
