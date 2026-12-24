@@ -86,9 +86,9 @@ small{color:var(--dim)}
 </main>
 <script>
 const $=id=>document.getElementById(id);
-let st={},editing=false;
+let st={},editing=false,busy=0;
 const enc=o=>new URLSearchParams(o);
-async function post(o){const r=await fetch('/api/settings',{method:'POST',body:enc(o)});show(await r.json());}
+async function post(o){busy++;try{const r=await fetch('/api/settings',{method:'POST',body:enc(o)});show(await r.json());}finally{busy--;}}
 function show(s){
  st=s;$('glass').textContent=(s.screen.match(/.{1,16}/g)||[]).join('\n');
  document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('on',b.dataset.mode==s.mode));
@@ -102,7 +102,8 @@ function show(s){
  $('ssid').value=$('ssid').value||s.ssid;$('host').value=$('host').value||s.host;
  $('ver').textContent='Version '+s.version+', up '+Math.floor(s.uptime/3600)+' h';
 }
-async function poll(){try{show(await (await fetch('/api/status')).json());}catch(e){}}
+// one request at a time: the board serves them one after the other, a click must not queue behind polls
+async function poll(){if(busy)return;busy++;try{show(await (await fetch('/api/status')).json());}catch(e){}finally{busy--;}}
 for(let i=0;i<8;i++){const e=document.createElement('input');e.maxLength=16;$('lines').append(e);}
 document.querySelectorAll('input,select').forEach(e=>{e.addEventListener('focus',()=>editing=true);e.addEventListener('blur',()=>editing=false);});
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>post({mode:b.dataset.mode}));
@@ -128,5 +129,5 @@ async function wifi(){const r=await fetch('/api/wifi',{method:'POST',body:enc({s
 function upload(){const f=$('fw').files[0];if(!f)return;const x=new XMLHttpRequest(),d=new FormData();d.append('fw',f);
  x.upload.onprogress=e=>$('up').textContent=Math.round(e.loaded*100/e.total)+' %';
  x.onload=()=>$('up').textContent=x.responseText;x.open('POST','/update');x.send(d);}
-poll();setInterval(poll,1000);
+poll();setInterval(poll,2000);
 </script></body></html>)rawliteral";

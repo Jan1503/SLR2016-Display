@@ -27,6 +27,7 @@ bool fetch() {
            settings.lat, settings.lon);
   HTTPClient http;
   http.setTimeout(8000);
+  http.useHTTP10(true);   // no chunked transfer: getStream() then carries plain JSON
   if (!http.begin(url)) return false;
   const int status = http.GET();
   if (status != 200) {

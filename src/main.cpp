@@ -27,6 +27,33 @@ uint32_t tickerStepMs = 0;
 Mode lastMode = Mode::Clock;
 uint32_t bootMs = 0;
 
+// PWM test: shows each BLANK frequency for a few seconds at low brightness
+constexpr uint32_t PWM_TEST_HZ[] = {500, 1000, 2000, 5000, 10000, 20000, 40000, 80000};
+constexpr uint32_t PWM_TEST_MS = 5000;
+int pwmTestStep = -1;
+uint32_t pwmTestNext = 0;
+
+void tickPwmTest() {
+  if (pwmTestStep < 0 || (int32_t)(millis() - pwmTestNext) < 0) return;
+  constexpr int steps = sizeof(PWM_TEST_HZ) / sizeof(PWM_TEST_HZ[0]);
+  if (pwmTestStep >= steps) {
+    pwmTestStep = -1;
+    bank.setPwmFrequency(BL_PWM_FREQ);
+    bank.setBrightness(settings.bright);
+    Serial.println(F("PWM test done"));
+    return;
+  }
+  const uint32_t hz = PWM_TEST_HZ[pwmTestStep++];
+  bank.setPwmFrequency(hz);
+  bank.setBrightness(25);
+  char text[80];
+  snprintf(text, sizeof(text), "PWM-Test %d/%d %lu Hz ################ ################", pwmTestStep,
+           steps, (unsigned long)hz);
+  app::notify(text, PWM_TEST_MS / 1000);
+  Serial.printf("PWM %lu Hz\n", (unsigned long)hz);
+  pwmTestNext = millis() + PWM_TEST_MS;
+}
+
 // ---------------------------------------------------------------------
 //  Text for the glass: UTF-8 umlauts become two letters, the rest of
 //  what the displays cannot show becomes '?'.
@@ -230,6 +257,8 @@ void handleCommand(String line) {
         "\nCommands:\n"
         "  say <text>          message for 15 s\n"
         "  bright <0..100>     brightness\n"
+        "  pwm [<hz>]          BLANK dimming frequency\n"
+        "  pwmtest             show several frequencies at 25 %\n"
         "  status              network and version\n"
         "  bench               time a full rewrite\n"
         "  wifi <ssid> <pass>  join a network\n"
@@ -250,6 +279,13 @@ void handleCommand(String line) {
     settings.bright = constrain(arg.toInt(), 0, 100);
     settings.save();
     app::applySettings();
+  } else if (cmd == "pwm") {
+    if (arg.length()) bank.setPwmFrequency(constrain(arg.toInt(), 100, 200000));
+    Serial.printf("BLANK PWM %lu Hz\n", (unsigned long)bank.pwmFrequency());
+  } else if (cmd == "pwmtest") {
+    leaveIdent();
+    pwmTestStep = 0;
+    pwmTestNext = millis();
   } else if (cmd == "status") {
     Serial.printf("Version %s, %s, IP %s, setup network %s (key %s)\n", FW_VERSION,
                   net::online() ? "online" : "offline", net::address().c_str(),
@@ -385,6 +421,7 @@ void loop() {
   handleSerial();
   net::loop();
   if (identMode) return;
+  tickPwmTest();
   static uint32_t nextDraw = 0;
   if ((int32_t)(millis() - nextDraw) >= 0) {
     nextDraw = millis() + 20;

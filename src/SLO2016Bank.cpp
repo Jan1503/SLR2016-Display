@@ -289,9 +289,24 @@ void SLO2016Bank::identify() {
   forceRefresh();
 }
 
+void SLO2016Bank::setPwmFrequency(uint32_t hz) {
+#if PIN_BL >= 0
+  _pwmHz = hz;
+  #if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 3
+    ledcChangeFrequency(PIN_BL, hz, BL_PWM_BITS);
+  #else
+    ledcChangeFrequency(0, hz, BL_PWM_BITS);
+  #endif
+  setBrightness(_bright);
+#else
+  (void)hz;
+#endif
+}
+
 void SLO2016Bank::setBrightness(uint8_t percent) {
 #if PIN_BL >= 0
   if (percent > 100) percent = 100;
+  _bright = percent;
   const uint32_t maxDuty = (1UL << BL_PWM_BITS) - 1;
   uint32_t duty = (maxDuty * percent) / 100;          // share "visible"
   if (!BL_ACTIVE_LOW) duty = maxDuty - duty;

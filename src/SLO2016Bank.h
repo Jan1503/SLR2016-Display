@@ -34,6 +34,8 @@ public:
   void identify();                                    // shows "Qnn " on every output
   bool chainTest(uint32_t pattern, uint32_t& readBack); // read back through OUT32
   void setBrightness(uint8_t percent);                // only with PIN_BL
+  void setPwmFrequency(uint32_t hz);                  // BLANK dimming frequency
+  uint32_t pwmFrequency() const { return _pwmHz; }
 
   // ---- Logical display -> output ----
   uint8_t getMap(uint8_t display) const { return _map[display]; }
@@ -68,4 +70,6 @@ private:
   uint32_t _mClk = 0, _mData = 0, _mStrobe = 0, _mOE = 0;
   uint32_t _mD[7] = {0}, _mA[2] = {0};
   uint32_t _lastUpdateUs = 0;
+  uint32_t _pwmHz = BL_PWM_FREQ;
+  uint8_t  _bright = 100;
 };

@@ -41,6 +41,7 @@ void enter(State s) {
 
 void connect() {
   WiFi.begin(settings.ssid, settings.pass);
+  WiFi.setSleep(false);
   enter(State::Connecting);
   Serial.printf("WiFi: connecting to \"%s\"\n", settings.ssid);
 }
@@ -212,6 +213,7 @@ void begin() {
   WiFi.persistent(false);
   WiFi.setHostname(settings.host);
   WiFi.mode(WIFI_STA);
+  WiFi.setSleep(false);   // modem sleep delays every request by up to a beacon interval
 
   server.on("/", HTTP_GET, [] { server.send_P(200, "text/html", WEB_PAGE); });
   server.on("/api/status", HTTP_GET, handleStatus);

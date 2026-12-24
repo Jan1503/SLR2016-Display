@@ -82,5 +82,5 @@
                                // comes only from the SLR2016's weak internal pull-up
                                // (~50-200 kOhm). With external 4.7 kOhm: 2000.
 
-#define BL_PWM_FREQ     1000   // Hz
+#define BL_PWM_FREQ     20000  // Hz; 1 kHz beats with the displays' own multiplexing
 #define BL_PWM_BITS     8
