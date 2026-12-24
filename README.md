@@ -17,7 +17,7 @@ behind an Allegro UCN5833A, brought back to life with an ESP32-S3.
   rolls over the board from top left; digits only turn through 0–9
 - **Web UI** with a live preview of the glass, brightness, a place search for the weather, WiFi set-up
   and firmware update
-- German or English on the glass; umlauts become ae, oe, ue
+- German or English on the glass, with real umlauts, ß and °C from the SLR2016's own character set
 
 ### First start
 

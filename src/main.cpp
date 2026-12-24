@@ -56,26 +56,32 @@ void tickPwmTest() {
 }
 
 // ---------------------------------------------------------------------
-//  Text for the glass: UTF-8 umlauts become two letters, the rest of
-//  what the displays cannot show becomes '?'.
+//  Text for the glass: UTF-8 umlauts and a few more become the SLR2016's
+//  own characters (codes below 32), the rest it cannot show becomes '?'.
 // ---------------------------------------------------------------------
 void toGlass(const char* in, char* out, size_t size) {
   size_t n = 0;
   auto add = [&](const char* s) { while (*s && n + 1 < size) out[n++] = *s++; };
+  auto code = [&](char c) { if (n + 1 < size) out[n++] = c; };
   for (const uint8_t* p = reinterpret_cast<const uint8_t*>(in); *p && n + 1 < size;) {
     if (*p < 0x80) { out[n++] = *p++; continue; }
     if (p[0] == 0xC3 && p[1]) {
       switch (p[1]) {
-        case 0x84: add("Ae"); break;  case 0xA4: add("ae"); break;
-        case 0x96: add("Oe"); break;  case 0xB6: add("oe"); break;
-        case 0x9C: add("Ue"); break;  case 0xBC: add("ue"); break;
-        case 0x9F: add("ss"); break;
+        case 0x84: code(GLYPH_AE_BIG); break;    case 0xA4: code(GLYPH_AE); break;
+        case 0x96: code(GLYPH_OE_BIG); break;    case 0xB6: code(GLYPH_OE); break;
+        case 0x9C: code(GLYPH_UE_BIG); break;    case 0xBC: code(GLYPH_UE); break;
+        case 0x9F: code(GLYPH_SZ); break;
         default: add("?");
       }
       p += 2;
       continue;
     }
-    if (p[0] == 0xC2 && p[1] == 0xB0) { add("'"); p += 2; continue; }  // degree sign
+    if (p[0] == 0xC2 && p[1] == 0xB0) {   // degree sign: the glass has it only together with C or F
+      if (p[2] == 'C') { code(GLYPH_DEG_C); p += 3; }
+      else if (p[2] == 'F') { code(GLYPH_DEG_F); p += 3; }
+      else { add("'"); p += 2; }
+      continue;
+    }
     add("?");                                                           // skip the sequence
     p++;
     while ((*p & 0xC0) == 0x80) p++;
@@ -103,7 +109,7 @@ void drawSetup() {
   screen.setRow(1, "");
   screen.setRow(2, settings.german ? "Netzwerk:" : "Network:", 0);
   screen.setRow(3, net::setupSsid(), 0);
-  screen.setRow(4, settings.german ? "Schluessel:" : "Key:", 0);
+  screen.setRow(4, settings.german ? "Schl" GLYPH_STR_UE "ssel:" : "Key:", 0);
   screen.setRow(5, net::setupKey(), 0);
   screen.setRow(6, "");
   snprintf(line, sizeof(line), "192.168.4.1");
@@ -115,8 +121,8 @@ void drawWeather(uint8_t firstRow) {
   const weather::Data w = weather::get();
   if (!settings.place[0]) {
     screen.setRow(firstRow, "");
-    screen.setRow(firstRow + 1, settings.german ? "Ort fuer Wetter" : "Set a place for", 0);
-    screen.setRow(firstRow + 2, settings.german ? "im Web waehlen:" : "the weather at", 0);
+    screen.setRow(firstRow + 1, settings.german ? "Ort f" GLYPH_STR_UE "r Wetter" : "Set a place for", 0);
+    screen.setRow(firstRow + 2, settings.german ? "im Web w" GLYPH_STR_AE "hlen:" : "the weather at", 0);
     screen.setRow(firstRow + 3, net::online() ? net::address().c_str() : "", 0);
     screen.setRow(firstRow + 4, "");
     return;
@@ -124,11 +130,11 @@ void drawWeather(uint8_t firstRow) {
   toGlass(settings.place, line, 17);
   screen.setRow(firstRow, line, 0);
   if (!w.valid) {
-    screen.setRow(firstRow + 1, settings.german ? "Wetter laedt" : "Loading weather", 0);
+    screen.setRow(firstRow + 1, settings.german ? "Wetter l" GLYPH_STR_AE "dt" : "Loading weather", 0);
     for (uint8_t r = firstRow + 2; r < firstRow + 5; r++) screen.setRow(r, "");
     return;
   }
-  snprintf(line, sizeof(line), "%.1fC %s", w.temp, weather::describe(w.code, settings.german));
+  snprintf(line, sizeof(line), "%.1f" GLYPH_STR_DEG_C " %s", w.temp, weather::describe(w.code, settings.german));
   screen.setRow(firstRow + 1, line, 0);
   snprintf(line, sizeof(line), "Wind %ukm/h %u%%", w.windKmh, w.humidity);
   screen.setRow(firstRow + 2, line, 0);
@@ -137,7 +143,7 @@ void drawWeather(uint8_t firstRow) {
   for (uint8_t i = 0; i < 2; i++) {
     const weather::Day& d = w.days[i];
     const char* label = timeOk ? dayName(t.tm_wday + i) : (i ? "+1" : "0");
-    snprintf(line, sizeof(line), "%-3s%3d/%3dC%4u%%", label, d.tMin, d.tMax, d.rainPct);
+    snprintf(line, sizeof(line), "%-3s%3d/%3d" GLYPH_STR_DEG_C "%4u%%", label, d.tMin, d.tMax, d.rainPct);
     screen.setRow(firstRow + 3 + i, line);
   }
 }

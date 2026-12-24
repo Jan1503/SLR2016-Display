@@ -95,7 +95,8 @@ const editing=()=>{const a=document.activeElement;
 const enc=o=>new URLSearchParams(o);
 async function post(o){busy++;try{const r=await fetch('/api/settings',{method:'POST',body:enc(o)});show(await r.json());}finally{busy--;}}
 function show(s){
- st=s;$('glass').textContent=(s.screen.match(/.{1,16}/g)||[]).join('\n');
+ st=s;const G={'\x14':'ä','\x15':'Ä','\x17':'Ö','\x18':'ö','\x19':'Ü','\x1a':'ü','\x1b':'℃','\x1c':'℉','\x1d':'ß'};
+ $('glass').textContent=(s.screen.replace(/[\x00-\x1f]/g,c=>G[c]||'·').match(/.{1,16}/g)||[]).join('\n');
  document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('on',b.dataset.mode==s.mode));
  $('placeNow').textContent=s.place?`${s.place}${s.temp!==undefined?': '+s.temp.toFixed(1)+' °C, '+s.weather:''}`:'No place set.';
  $('wifiNow').textContent=s.online?`Connected to ${s.ssid}, ${s.ip} (${s.rssi} dBm)`:'Not connected.';
