@@ -15,10 +15,11 @@ TILT = 10                 # the head leans back, degrees
 
 PCB = (92, 134)           # board: width, height (measured)
 PCB_T = 1.6               # board thickness
-DISP_UP = 11.0            # front of the displays above the board's front face (NOT measured: 15 in all minus board and solder)
+DISP_UP = 10.0            # front of the displays above the board's front face (measured, about)
 REAR = 26.0               # behind the board: the two pin strips at its lower corners with Dupont plugs (2.5 + 14) and the
                           # bend of their wires (NOT measured)
-DISP_WIN = (90, 121, 11)  # window over the displays: width, height, lower edge above the board's lower edge (NOT measured)
+DISP_WIN = (83, 101, 21)  # window over the displays: width, height, lower edge above the board's lower edge. The displays
+                          # cover 81 x 99 mm from 22 mm up (measured), sideways in the middle (assumed); 1 mm of play
 LIP = 3                   # the frame behind the board reaches this far under its edge: keep pins and plugs off it
 CLEAR = 0.5               # play around the board
 WALL = 9                  # width of the frames around the board

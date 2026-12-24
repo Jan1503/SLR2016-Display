@@ -28,9 +28,9 @@ checks that no parts collide, that the front, board and back of the foot come ou
 | What | assumed | variable |
 |---|---|---|
 | Board | 92 × 134 mm (measured) | `PCB` |
-| Front of the displays above the board | 11 mm (**not measured**; 15 in all minus board and solder) | `DISP_UP` |
-| Everything else on the front (capacitor, UCN5833A) | at most `DISP_UP` − 3 mm, so 8 mm: it must pass under the mask. **Lay the capacitor down** | |
-| Window over the displays | 90 × 121 mm, 11 mm above the board's lower edge (**not measured**) | `DISP_WIN` |
+| Front of the displays above the board | 10 mm (measured) | `DISP_UP` |
+| Everything else on the front (capacitor, UCN5833A) | at most `DISP_UP` − 3 mm, so 7 mm: it must pass under the mask. The capacitor (11 mm) **comes out or lies down** | |
+| Window over the displays | the displays cover 81 × 99 mm from 22 mm above the board's lower edge (measured), sideways in the middle (**assumed**); the window has 1 mm of play around them | `DISP_WIN` |
 | Behind the board | 26 mm: pin strips with Dupont plugs (2.5 + 14) and the bend of the wires (**not measured**) | `REAR` |
 | Pins and plugs | at least 4 mm from the board's edges (lip 3 mm) | `LIP` |
 | Wood, acrylic | 3.0 mm each | `T`, `AT` |
