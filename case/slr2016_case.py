@@ -235,6 +235,27 @@ def check_holes(sheet, gap=1.0):
                     assert m > gap, f'{part.name}: only {m:.2f} mm of wood at {E[i].mean(0).round()}'
 
 
+def acrylic_dxf(path):
+    """The acrylic front for a cutting service: lines and true arcs and circles, mm, as seen from the front.
+    Nominal size: the service cuts to the line, no kerf to add."""
+    k = W / 2
+    e = []
+    line = lambda x0, y0, x1, y1: e.append(f'0\nLINE\n8\n0\n10\n{x0:.3f}\n20\n{y0:.3f}\n30\n0\n11\n{x1:.3f}\n21\n{y1:.3f}\n31\n0')
+    arc_ = lambda x, y, r, a0, a1: e.append(f'0\nARC\n8\n0\n10\n{x:.3f}\n20\n{y:.3f}\n30\n0\n40\n{r:.3f}\n50\n{a0:.3f}\n51\n{a1:.3f}')
+    line(-k, 0, k, 0)
+    line(k, 0, k, HH - R)
+    arc_(k - R, HH - R, R, 0, 90)
+    line(k - R, HH, -k + R, HH)
+    arc_(-k + R, HH - R, R, 90, 180)
+    line(-k, HH - R, -k, 0)
+    for x, v in SCREWS:
+        e.append(f'0\nCIRCLE\n8\n0\n10\n{x:.3f}\n20\n{v:.3f}\n30\n0\n40\n1.700')
+    out = ['0', 'SECTION', '2', 'HEADER', '9', '$ACADVER', '1', 'AC1009', '9', '$INSUNITS', '70', '4', '0', 'ENDSEC',
+           '0', 'SECTION', '2', 'ENTITIES'] + e + ['0', 'ENDSEC', '0', 'EOF']
+    with open(path, 'w', encoding='ascii', newline='\r\n') as f:
+        f.write('\n'.join(out) + '\n')
+
+
 if __name__ == '__main__':
     os.chdir(os.path.dirname(os.path.abspath(__file__)))
     print(f'head {W:.0f} x {HH:.0f} mm, {d_back + T:.0f} deep; {n_rings} frames, number {k_lip + 1} with the lip; foot {W:.0f} x {D:.0f}, '
@@ -273,6 +294,7 @@ if __name__ == '__main__':
     for s in sheets + [s4]:
         s.check(); check_holes(s); s.svg(s.name + '.svg'); print(s.name, '%.0f x %.0f' % s.size())
     sheet_overview(sheets + [s4], 'slr2016-sheets.png')
+    acrylic_dxf('slr2016-acrylic.dxf')
     paper([('Front: mask and acrylic, lay the board on the mask', [(mask, 12, 12), (acrylic, 140, 12)]),
            ('Frame with the lip, side and back of the foot', [(rings[k_lip], 12, 12), (left, 140, 12), (back, 140, 80)])],
           'slr2016-paper.pdf')

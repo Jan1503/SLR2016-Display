@@ -55,6 +55,10 @@ first (LightBurn: Material Test). The fumes are unpleasant: vent them outside. T
 transparent", the usual red for display filters: you can read through it. 3H01 is opaque, 3H55 and 3H67 are translucent
 (milky) and would blur the displays. Shops cut it to size, for example alles-aus-plexiglas.de or bervita.de.
 
+**Or let a shop cut the acrylic:** `slr2016-acrylic.dxf` is the front in mm, with true arcs and circles, as seen from the
+front (it is symmetrical anyway). Upload it where shapes are cut from DXF (expresszuschnitt.de, for example) in
+PLEXIGLAS GS 3C01, 3 mm. The size is nominal (111 × 153 mm, holes 3.4 mm): the shop cuts to the line.
+
 ## Assembly
 1. Glue the foot: floor, front, top and sides; not the back. Glue the four nut blocks in the back corners: the one with the
    hexagonal pocket inside, press an M3 nut in, a drop of superglue on its edge, none in the thread. Use the back as a gauge.
