@@ -306,6 +306,7 @@ void SLO2016Bank::setPwmFrequency(uint32_t hz) {
 void SLO2016Bank::setBrightness(uint8_t percent) {
 #if PIN_BL >= 0
   if (percent > 100) percent = 100;
+  if (percent && percent < BL_MIN_PERCENT) percent = BL_MIN_PERCENT;
   _bright = percent;
   const uint32_t maxDuty = (1UL << BL_PWM_BITS) - 1;
   uint32_t duty = (maxDuty * percent) / 100;          // share "visible"
