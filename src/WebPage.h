@@ -20,7 +20,8 @@ label{display:flex;align-items:center;gap:10px;margin:8px 0}
 label>span{min-width:90px;color:var(--dim)}
 input,select,textarea,button{font:inherit;color:var(--fg);background:#262626;border:1px solid var(--line);border-radius:6px;padding:7px 9px}
 input[type=text],input[type=password],select{flex:1;min-width:0}
-input[type=range]{flex:1}
+input[type=range]{flex:1;padding:0;border:0;background:none;accent-color:#c22;margin:0}
+.val{min-width:58px;text-align:right;color:var(--dim)}
 .lines input{display:block;width:100%;margin:3px 0;font-family:ui-monospace,Consolas,monospace}
 button{cursor:pointer;background:#333}
 button.main{background:#a11;border-color:#c22;color:#fff}
@@ -34,7 +35,7 @@ small{color:var(--dim)}
 
 <section><h2>Mode</h2>
 <div class="seg"><button data-mode="0">Clock</button><button data-mode="1">Text</button><button data-mode="2">Ticker</button></div>
-<label><span>Brightness</span><input type="range" id="bright" min="0" max="100"></label>
+<label><span>Brightness</span><input type="range" id="bright" min="0" max="100"><small class="val" id="bv"></small></label>
 <label><span>Split-flap</span><input type="checkbox" id="flap"></label>
 <label><span>German</span><input type="checkbox" id="german"></label>
 </section>
@@ -46,7 +47,7 @@ small{color:var(--dim)}
 
 <section><h2>Ticker</h2>
 <input type="text" id="ticker" maxlength="240" style="width:100%">
-<label><span>Speed</span><input type="range" id="tickerMs" min="30" max="500" step="10"><small id="msv"></small></label>
+<label><span>Speed</span><input type="range" id="tickerMs" min="30" max="500" step="10"><small class="val" id="msv"></small></label>
 <button class="main" onclick="post({ticker:$('ticker').value,tickerMs:$('tickerMs').value,mode:2})" style="width:100%">Run</button>
 </section>
 
@@ -86,27 +87,32 @@ small{color:var(--dim)}
 </main>
 <script>
 const $=id=>document.getElementById(id);
-let st={},editing=false,busy=0;
+let st={},busy=0,touched=0;
+// The poll must not overwrite a control the user is working on. Phones fire no focus on sliders,
+// so any touch counts for 4 s; a focused text field counts until it is left.
+const editing=()=>{const a=document.activeElement;
+ return Date.now()-touched<4000||(a&&(a.tagName=='SELECT'||(a.tagName=='INPUT'&&!['range','checkbox'].includes(a.type))));};
 const enc=o=>new URLSearchParams(o);
 async function post(o){busy++;try{const r=await fetch('/api/settings',{method:'POST',body:enc(o)});show(await r.json());}finally{busy--;}}
 function show(s){
  st=s;$('glass').textContent=(s.screen.match(/.{1,16}/g)||[]).join('\n');
  document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('on',b.dataset.mode==s.mode));
- if(editing)return;
- $('bright').value=s.bright;$('flap').checked=s.flap;$('german').checked=s.german;
+ $('placeNow').textContent=s.place?`${s.place}${s.temp!==undefined?': '+s.temp.toFixed(1)+' °C, '+s.weather:''}`:'No place set.';
+ $('wifiNow').textContent=s.online?`Connected to ${s.ssid}, ${s.ip} (${s.rssi} dBm)`:'Not connected.';
+ $('ver').textContent='Version '+s.version+', up '+Math.floor(s.uptime/3600)+' h';
+ if(editing())return;
+ $('bright').value=s.bright;$('bv').textContent=s.bright+' %';$('flap').checked=s.flap;$('german').checked=s.german;
  $('ticker').value=s.ticker;$('tickerMs').value=s.tickerMs;$('msv').textContent=s.tickerMs+' ms';
  const l=s.text.split('\n');document.querySelectorAll('#lines input').forEach((e,i)=>e.value=l[i]||'');
- $('placeNow').textContent=s.place?`${s.place}${s.temp!==undefined?': '+s.temp.toFixed(1)+' °C, '+s.weather:''}`:'No place set.';
  $('tz').value=s.tz;
- $('wifiNow').textContent=s.online?`Connected to ${s.ssid}, ${s.ip} (${s.rssi} dBm)`:'Not connected.';
  $('ssid').value=$('ssid').value||s.ssid;$('host').value=$('host').value||s.host;
- $('ver').textContent='Version '+s.version+', up '+Math.floor(s.uptime/3600)+' h';
 }
 // one request at a time: the board serves them one after the other, a click must not queue behind polls
 async function poll(){if(busy)return;busy++;try{show(await (await fetch('/api/status')).json());}catch(e){}finally{busy--;}}
 for(let i=0;i<8;i++){const e=document.createElement('input');e.maxLength=16;$('lines').append(e);}
-document.querySelectorAll('input,select').forEach(e=>{e.addEventListener('focus',()=>editing=true);e.addEventListener('blur',()=>editing=false);});
+document.querySelectorAll('input,select').forEach(e=>['pointerdown','input','focus'].forEach(t=>e.addEventListener(t,()=>touched=Date.now())));
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>post({mode:b.dataset.mode}));
+$('bright').oninput=e=>$('bv').textContent=e.target.value+' %';
 $('bright').onchange=e=>post({bright:e.target.value});
 $('flap').onchange=e=>post({flap:e.target.checked?1:0});
 $('german').onchange=e=>post({german:e.target.checked?1:0});

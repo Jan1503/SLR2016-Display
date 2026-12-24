@@ -32,6 +32,7 @@ constexpr uint32_t PWM_TEST_HZ[] = {500, 1000, 2000, 5000, 10000, 20000, 40000, 
 constexpr uint32_t PWM_TEST_MS = 5000;
 int pwmTestStep = -1;
 uint32_t pwmTestNext = 0;
+uint32_t charsUntil = 0;   // character set on the glass: cell n shows code n
 
 void tickPwmTest() {
   if (pwmTestStep < 0 || (int32_t)(millis() - pwmTestNext) < 0) return;
@@ -201,6 +202,11 @@ void drawTicker() {
 }
 
 void draw() {
+  if (charsUntil && (int32_t)(millis() - charsUntil) < 0) {
+    for (uint16_t i = 0; i < Screen::CELLS; i++) screen.put(i, static_cast<char>(i & 0x7F), false);
+    return;
+  }
+  charsUntil = 0;
   if (messageUntil && (int32_t)(millis() - messageUntil) < 0) {
     screen.setWrapped(message);
     return;
@@ -259,6 +265,7 @@ void handleCommand(String line) {
         "  bright <0..100>     brightness\n"
         "  pwm [<hz>]          BLANK dimming frequency\n"
         "  pwmtest             show several frequencies at 25 %\n"
+        "  chars [<s>]         character set: row r, column c shows code 16*r+c\n"
         "  status              network and version\n"
         "  bench               time a full rewrite\n"
         "  wifi <ssid> <pass>  join a network\n"
@@ -282,6 +289,10 @@ void handleCommand(String line) {
   } else if (cmd == "pwm") {
     if (arg.length()) bank.setPwmFrequency(constrain(arg.toInt(), 100, 200000));
     Serial.printf("BLANK PWM %lu Hz\n", (unsigned long)bank.pwmFrequency());
+  } else if (cmd == "chars") {
+    leaveIdent();
+    const long s = arg.length() ? arg.toInt() : 120;
+    charsUntil = millis() + constrain(s, 1, 3600) * 1000UL;
   } else if (cmd == "pwmtest") {
     leaveIdent();
     pwmTestStep = 0;
