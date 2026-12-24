@@ -60,6 +60,11 @@ the serial console prints them on connect, and *MQTT info* on the device page in
 lists them too. The board sends its state retained to
 `slr2016/xxxxxx/state` and `online`/`offline` to `slr2016/xxxxxx/status`.
 
+## Case
+
+A laser-cut case of 3 mm wood with a red acrylic front, leaning on a foot with the ESP32 and room for a cell:
+see [case/](case/README.md). A first draft, not built yet.
+
 ## Hardware
 
 | Part | |
