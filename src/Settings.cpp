@@ -32,6 +32,9 @@ void Settings::load() {
   getStr(p, "ticker", ticker, sizeof(ticker));
   tickerMs = p.getUShort("tickerMs", tickerMs);
   msgSec = p.getUShort("msgSec", msgSec);
+  effects = p.getUChar("effects", effects);
+  clockSec = p.getUShort("clockSec", clockSec);
+  effectSec = p.getUShort("effectSec", effectSec);
   getStr(p, "mqttHost", mqttHost, sizeof(mqttHost));
   mqttPort = p.getUShort("mqttPort", mqttPort);
   getStr(p, "mqttUser", mqttUser, sizeof(mqttUser));
@@ -58,6 +61,9 @@ void Settings::save() const {
   p.putString("ticker", ticker);
   p.putUShort("tickerMs", tickerMs);
   p.putUShort("msgSec", msgSec);
+  p.putUChar("effects", effects);
+  p.putUShort("clockSec", clockSec);
+  p.putUShort("effectSec", effectSec);
   p.putString("mqttHost", mqttHost);
   p.putUShort("mqttPort", mqttPort);
   p.putString("mqttUser", mqttUser);

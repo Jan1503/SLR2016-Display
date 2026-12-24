@@ -7,6 +7,7 @@
 #include <time.h>
 
 #include "App.h"
+#include "Effects.h"
 #include "Mqtt.h"
 #include "Net.h"
 #include "SLO2016Bank.h"
@@ -28,6 +29,12 @@ int32_t tickerOffset = 0;
 uint32_t tickerStepMs = 0;
 Mode lastMode = Mode::Clock;
 uint32_t bootMs = 0;
+// Clock mode: below date and time, the weather takes turns with the effects
+bool inEffect = false;           // an effect is on the glass
+uint8_t effectId = 0;
+uint32_t phaseUntil = 0;         // end of the clock or effect turn
+uint32_t previewUntil = 0;       // an effect started from the web UI, in any mode
+uint32_t lastDrawMs = 0;
 
 // PWM test: shows each BLANK frequency for a few seconds at low brightness
 constexpr uint32_t PWM_TEST_HZ[] = {500, 1000, 2000, 5000, 10000, 20000, 40000, 80000};
@@ -209,7 +216,47 @@ void drawTicker() {
   for (uint8_t r : {3, 5, 6, 7}) screen.setRow(r, "");
 }
 
+void startEffect(uint8_t id) {
+  effectId = id;
+  effects::start(id, esp_random());
+}
+
+void drawEffect(uint32_t dt) {   // date and time stay, the effect replaces the weather
+  drawClockRows(0, 1);
+  effects::draw(screen, dt);
+}
+
+// The next enabled effect after the last one, or -1 if none is enabled
+int nextEffect() {
+  for (uint8_t k = 1; k <= effects::COUNT; k++) {
+    const uint8_t id = (effectId + k) % effects::COUNT;
+    if (settings.effects & (1 << id)) return id;
+  }
+  return -1;
+}
+
+void drawClockTurns(uint32_t dt) {
+  const bool turnOver = (int32_t)(millis() - phaseUntil) >= 0;
+  if (inEffect && (turnOver || !(settings.effects & (1 << effectId)))) {
+    inEffect = false;
+    phaseUntil = millis() + settings.clockSec * 1000UL;
+  } else if (!inEffect && turnOver) {
+    const int id = nextEffect();
+    if (id >= 0) {
+      startEffect(id);
+      inEffect = true;
+      phaseUntil = millis() + settings.effectSec * 1000UL;
+    } else {
+      phaseUntil = millis() + settings.clockSec * 1000UL;
+    }
+  }
+  if (inEffect) drawEffect(dt);
+  else drawClock();
+}
+
 void draw() {
+  const uint32_t dt = millis() - lastDrawMs;
+  lastDrawMs = millis();
   if (charsUntil && (int32_t)(millis() - charsUntil) < 0) {
     for (uint16_t i = 0; i < Screen::CELLS; i++) screen.put(i, static_cast<char>(i & 0x7F), false);
     return;
@@ -220,14 +267,24 @@ void draw() {
     return;
   }
   messageUntil = 0;
-  if (millis() - bootMs < 2500) return;   // the boot screen stays a moment
+  if (previewUntil && (int32_t)(millis() - previewUntil) < 0) {
+    drawEffect(dt);
+    return;
+  }
+  previewUntil = 0;
+  if (millis() - bootMs < 2500) {   // the boot screen stays a moment
+    phaseUntil = millis() + settings.clockSec * 1000UL;
+    return;
+  }
   if (net::inSetup()) { drawSetup(); return; }
   if (settings.mode != lastMode) {
     lastMode = settings.mode;
     tickerOffset = 0;
+    inEffect = false;
+    phaseUntil = millis() + settings.clockSec * 1000UL;
   }
   switch (settings.mode) {
-    case Mode::Clock:  drawClock(); break;
+    case Mode::Clock:  drawClockTurns(dt); break;
     case Mode::Text:   drawText(); break;
     case Mode::Ticker: drawTicker(); break;
   }
@@ -410,6 +467,19 @@ void notify(const char* text, uint16_t seconds) {
   strlcpy(messageRaw, text, sizeof(messageRaw));
   messageUntil = millis() + seconds * 1000UL;
   if (!messageUntil) messageUntil = 1;
+}
+
+void showEffect(uint8_t id) {
+  if (id >= effects::COUNT) return;
+  startEffect(id);
+  previewUntil = millis() + settings.effectSec * 1000UL;
+  if (!previewUntil) previewUntil = 1;
+  messageUntil = 0;
+}
+
+const char* effectNow() {
+  const bool preview = previewUntil && (int32_t)(millis() - previewUntil) < 0;
+  return preview || (inEffect && settings.mode == Mode::Clock) ? effects::name(effectId) : "";
 }
 
 const char* messageText() {

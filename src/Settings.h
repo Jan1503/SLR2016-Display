@@ -23,6 +23,10 @@ struct Settings {
   char ticker[241] = "";
   uint16_t tickerMs = 150;
   uint16_t msgSec = 15;                         // messages from Home Assistant
+  // Effects that take turns with the weather below the clock (bit n: effects::Id n; 0: weather only)
+  uint8_t effects = 0x3F;
+  uint16_t clockSec = 40;                       // the weather this long ...
+  uint16_t effectSec = 20;                      // ... then one effect this long
   // MQTT (empty host: off)
   char mqttHost[65] = "";
   uint16_t mqttPort = 1883;

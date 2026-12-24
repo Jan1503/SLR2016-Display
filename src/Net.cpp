@@ -8,6 +8,7 @@
 #include <WiFi.h>
 
 #include "App.h"
+#include "Effects.h"
 #include "Mqtt.h"
 #include "Settings.h"
 #include "WebPage.h"
@@ -204,6 +205,12 @@ void handleStatus() {
   doc["apChanges"] = apChanges;
   doc["roam"] = roamNote;
   doc["uptime"] = millis() / 1000;
+  doc["effects"] = settings.effects;
+  doc["clockSec"] = settings.clockSec;
+  doc["effectSec"] = settings.effectSec;
+  doc["effectNow"] = app::effectNow();
+  JsonArray names = doc["effectNames"].to<JsonArray>();
+  for (uint8_t i = 0; i < effects::COUNT; i++) names.add(effects::name(i));
   doc["mqttHost"] = settings.mqttHost;
   doc["mqttPort"] = settings.mqttPort;
   doc["mqttUser"] = settings.mqttUser;
@@ -230,6 +237,9 @@ void handleSettings() {
   if (server.hasArg("flap")) settings.flap = server.arg("flap") == "1";
   if (server.hasArg("german")) settings.german = server.arg("german") == "1";
   if (server.hasArg("tickerMs")) settings.tickerMs = constrain(server.arg("tickerMs").toInt(), 30, 2000);
+  if (server.hasArg("effects")) settings.effects = server.arg("effects").toInt() & ((1 << effects::COUNT) - 1);
+  if (server.hasArg("clockSec")) settings.clockSec = constrain(server.arg("clockSec").toInt(), 5, 3600);
+  if (server.hasArg("effectSec")) settings.effectSec = constrain(server.arg("effectSec").toInt(), 5, 600);
   if (server.hasArg("lat")) settings.lat = server.arg("lat").toFloat();
   if (server.hasArg("lon")) settings.lon = server.arg("lon").toFloat();
   copyArg("text", settings.text, sizeof(settings.text));
@@ -240,6 +250,7 @@ void handleSettings() {
   if (oldTz != settings.tz) configTzTime(settings.tz, "pool.ntp.org", "time.google.com");
   if (oldPlace != settings.place || server.hasArg("lat")) weather::refresh();
   app::applySettings();
+  if (server.hasArg("showEffect")) app::showEffect(server.arg("showEffect").toInt());
   handleStatus();
 }
 

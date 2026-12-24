@@ -25,6 +25,7 @@ input[type=range]{flex:1;padding:0;border:0;background:none;accent-color:#c22;ma
 .lines input{display:block;width:100%;margin:3px 0;font-family:ui-monospace,Consolas,monospace}
 button{cursor:pointer;background:#333}
 button.main{background:#a11;border-color:#c22;color:#fff}
+.fx{display:flex;align-items:center;gap:8px;margin:4px 0}.fx span{flex:1}
 .seg{display:flex;gap:6px}.seg button{flex:1}.seg button.on{background:#a11;border-color:#c22;color:#fff}
 .row{display:flex;gap:8px;margin-top:8px}.row>*{flex:1}
 #places button,#nets button{display:block;width:100%;text-align:left;margin:4px 0}
@@ -38,6 +39,14 @@ small{color:var(--dim)}
 <label><span>Brightness</span><input type="range" id="bright" min="0" max="100"><small class="val" id="bv"></small></label>
 <label><span>Split-flap</span><input type="checkbox" id="flap"></label>
 <label><span>German</span><input type="checkbox" id="german"></label>
+</section>
+
+<section><h2>Effects</h2>
+<small>In clock mode, below date and time, the weather takes turns with these effects.</small>
+<div id="fx"></div>
+<label><span>Weather</span><input type="range" id="clockSec" min="5" max="300" step="5"><small class="val" id="csv"></small></label>
+<label><span>Each effect</span><input type="range" id="effectSec" min="5" max="120" step="5"><small class="val" id="esv"></small></label>
+<small id="fxNow"></small>
 </section>
 
 <section><h2>Text</h2>
@@ -109,6 +118,11 @@ function show(s){
  document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('on',b.dataset.mode==s.mode));
  $('placeNow').textContent=s.place?`${s.place}${s.temp!==undefined?': '+s.temp.toFixed(1)+' °C, '+s.weather:''}`:'No place set.';
  $('mqttNow').textContent='Status: '+s.mqtt;
+ if(!$('fx').children.length)s.effectNames.forEach((n,i)=>{const d=document.createElement('div');d.className='fx';
+  d.innerHTML=`<input type="checkbox" data-fx="${i}"><span>${n}</span><button>Show</button>`;
+  d.querySelector('input').onchange=()=>post({effects:[...document.querySelectorAll('[data-fx]')].reduce((m,e)=>m|(e.checked?1<<e.dataset.fx:0),0)});
+  d.querySelector('button').onclick=()=>post({showEffect:i});$('fx').append(d);});
+ $('fxNow').textContent=s.effectNow?'Now: '+s.effectNow:'';
  $('mqttPass').placeholder=s.mqttPassSet?'(stored, empty keeps it)':'';
  $('wifiNow').textContent=s.online?`Connected to ${s.ssid}, ${s.ip}, ${s.rssi} dBm on channel ${s.channel}, AP ${s.bssid}`+(s.roam?`. Last look: ${s.roam}`:'')+(s.apChanges?`, ${s.apChanges} AP changes`:''):'Not connected.';
  $('ver').textContent='Version '+s.version+', up '+Math.floor(s.uptime/3600)+' h';
@@ -117,6 +131,8 @@ function show(s){
  $('ticker').value=s.ticker;$('tickerMs').value=s.tickerMs;$('msv').textContent=s.tickerMs+' ms';
  const l=s.text.split('\n');document.querySelectorAll('#lines input').forEach((e,i)=>e.value=l[i]||'');
  $('tz').value=s.tz;
+ document.querySelectorAll('[data-fx]').forEach(e=>e.checked=!!(s.effects&1<<e.dataset.fx));
+ $('clockSec').value=s.clockSec;$('csv').textContent=s.clockSec+' s';$('effectSec').value=s.effectSec;$('esv').textContent=s.effectSec+' s';
  $('mqttHost').value=s.mqttHost;$('mqttPort').value=s.mqttPort;$('mqttUser').value=s.mqttUser;
  $('ssid').value=$('ssid').value||s.ssid;$('host').value=$('host').value||s.host;
 }
@@ -131,6 +147,10 @@ $('flap').onchange=e=>post({flap:e.target.checked?1:0});
 $('german').onchange=e=>post({german:e.target.checked?1:0});
 $('tickerMs').oninput=e=>$('msv').textContent=e.target.value+' ms';
 $('tz').onchange=e=>post({tz:e.target.value});
+$('clockSec').oninput=e=>$('csv').textContent=e.target.value+' s';
+$('clockSec').onchange=e=>post({clockSec:e.target.value});
+$('effectSec').oninput=e=>$('esv').textContent=e.target.value+' s';
+$('effectSec').onchange=e=>post({effectSec:e.target.value});
 function lines(){return [...document.querySelectorAll('#lines input')].map(e=>e.value).join('\n').replace(/\n+$/,'');}
 function sendText(){post({text:lines(),mode:1});}
 function clearLines(){document.querySelectorAll('#lines input').forEach(e=>e.value='');post({text:''});}
