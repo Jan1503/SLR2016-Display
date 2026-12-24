@@ -10,6 +10,7 @@
 #include "App.h"
 #include "Effects.h"
 #include "Mqtt.h"
+#include "Quotes.h"
 #include "Settings.h"
 #include "WebPage.h"
 #include "Weather.h"
@@ -209,6 +210,10 @@ void handleStatus() {
   doc["clockSec"] = settings.clockSec;
   doc["effectSec"] = settings.effectSec;
   doc["effectNow"] = app::effectNow();
+  doc["decrypt"] = settings.decrypt;
+  doc["quoteSrc"] = settings.quoteSrc;
+  doc["ownQuotes"] = settings.ownQuotes;
+  doc["quotes"] = quotes::status();
   JsonArray names = doc["effectNames"].to<JsonArray>();
   for (uint8_t i = 0; i < effects::COUNT; i++) names.add(effects::name(i));
   doc["mqttHost"] = settings.mqttHost;
@@ -238,6 +243,9 @@ void handleSettings() {
   if (server.hasArg("german")) settings.german = server.arg("german") == "1";
   if (server.hasArg("tickerMs")) settings.tickerMs = constrain(server.arg("tickerMs").toInt(), 30, 2000);
   if (server.hasArg("effects")) settings.effects = server.arg("effects").toInt() & ((1 << effects::COUNT) - 1);
+  if (server.hasArg("decrypt")) settings.decrypt = server.arg("decrypt") == "1";
+  if (server.hasArg("quoteSrc")) settings.quoteSrc = server.arg("quoteSrc").toInt() & ((1 << quotes::SOURCES) - 1);
+  copyArg("ownQuotes", settings.ownQuotes, sizeof(settings.ownQuotes));
   if (server.hasArg("clockSec")) settings.clockSec = constrain(server.arg("clockSec").toInt(), 5, 3600);
   if (server.hasArg("effectSec")) settings.effectSec = constrain(server.arg("effectSec").toInt(), 5, 600);
   if (server.hasArg("lat")) settings.lat = server.arg("lat").toFloat();

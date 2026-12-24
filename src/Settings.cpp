@@ -28,11 +28,14 @@ void Settings::load() {
   on = p.getBool("on", on);
   bright = p.getUChar("bright", bright);
   flap = p.getBool("flap", flap);
+  decrypt = p.getBool("decrypt", decrypt);
   getStr(p, "text", text, sizeof(text));
   getStr(p, "ticker", ticker, sizeof(ticker));
   tickerMs = p.getUShort("tickerMs", tickerMs);
   msgSec = p.getUShort("msgSec", msgSec);
-  effects = p.getUChar("effects", effects);
+  effects = p.getUChar("fx", effects);   // "effects" held the first set of effects
+  quoteSrc = p.getUChar("quoteSrc", quoteSrc);
+  getStr(p, "ownQuotes", ownQuotes, sizeof(ownQuotes));
   clockSec = p.getUShort("clockSec", clockSec);
   effectSec = p.getUShort("effectSec", effectSec);
   getStr(p, "mqttHost", mqttHost, sizeof(mqttHost));
@@ -57,11 +60,14 @@ void Settings::save() const {
   p.putBool("on", on);
   p.putUChar("bright", bright);
   p.putBool("flap", flap);
+  p.putBool("decrypt", decrypt);
   p.putString("text", text);
   p.putString("ticker", ticker);
   p.putUShort("tickerMs", tickerMs);
   p.putUShort("msgSec", msgSec);
-  p.putUChar("effects", effects);
+  p.putUChar("fx", effects);
+  p.putUChar("quoteSrc", quoteSrc);
+  p.putString("ownQuotes", ownQuotes);
   p.putUShort("clockSec", clockSec);
   p.putUShort("effectSec", effectSec);
   p.putString("mqttHost", mqttHost);

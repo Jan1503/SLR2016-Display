@@ -18,11 +18,12 @@ volatile bool refreshNow = true;
 
 bool fetch() {
   if (!settings.place[0] || WiFi.status() != WL_CONNECTED) return false;
-  char url[320];
+  char url[448];
   snprintf(url, sizeof(url),
            "http://api.open-meteo.com/v1/forecast?latitude=%.4f&longitude=%.4f"
            "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m"
            "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"
+           "&hourly=temperature_2m,precipitation_probability&forecast_hours=16"
            "&timezone=auto&forecast_days=3",
            settings.lat, settings.lon);
   HTTPClient http;
@@ -54,6 +55,13 @@ bool fetch() {
     d.days[i].tMax = lroundf(daily["temperature_2m_max"][i] | 0.0f);
     d.days[i].rainPct = daily["precipitation_probability_max"][i] | 0;
     d.days[i].code = daily["weather_code"][i] | 0;
+  }
+  JsonObject hourly = doc["hourly"];
+  const char* first = hourly["time"][0] | "";   // 2026-12-24T22:00
+  d.firstHour = strlen(first) >= 13 ? atoi(first + 11) : 0;
+  for (int i = 0; i < Data::HOURS; i++) {
+    d.hourT[i] = lroundf(hourly["temperature_2m"][i] | 0.0f);
+    d.hourRain[i] = hourly["precipitation_probability"][i] | 0;
   }
   d.valid = true;
   d.fetchedMs = millis();

@@ -1,4 +1,4 @@
-// Current weather and a 3-day forecast from open-meteo.com (no key needed),
+// Current weather, the next 16 hours and a 3-day forecast from open-meteo.com (no key needed),
 // fetched in its own task every 15 minutes.
 #pragma once
 #include <Arduino.h>
@@ -19,6 +19,10 @@ struct Data {
   uint16_t windKmh = 0;
   uint8_t code = 0;
   Day days[3] = {};
+  static constexpr uint8_t HOURS = 16;
+  uint8_t firstHour = 0;           // local hour of hourT[0]
+  int8_t hourT[HOURS] = {};        // temperature, rounded
+  uint8_t hourRain[HOURS] = {};    // precipitation probability
 };
 
 void begin();

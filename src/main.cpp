@@ -10,6 +10,7 @@
 #include "Effects.h"
 #include "Mqtt.h"
 #include "Net.h"
+#include "Quotes.h"
 #include "SLO2016Bank.h"
 #include "Screen.h"
 #include "Settings.h"
@@ -62,40 +63,6 @@ void tickPwmTest() {
   app::notify(text, PWM_TEST_MS / 1000);
   Serial.printf("PWM %lu Hz\n", (unsigned long)hz);
   pwmTestNext = millis() + PWM_TEST_MS;
-}
-
-// ---------------------------------------------------------------------
-//  Text for the glass: UTF-8 umlauts and a few more become the SLR2016's
-//  own characters (codes below 32), the rest it cannot show becomes '?'.
-// ---------------------------------------------------------------------
-void toGlass(const char* in, char* out, size_t size) {
-  size_t n = 0;
-  auto add = [&](const char* s) { while (*s && n + 1 < size) out[n++] = *s++; };
-  auto code = [&](char c) { if (n + 1 < size) out[n++] = c; };
-  for (const uint8_t* p = reinterpret_cast<const uint8_t*>(in); *p && n + 1 < size;) {
-    if (*p < 0x80) { out[n++] = *p++; continue; }
-    if (p[0] == 0xC3 && p[1]) {
-      switch (p[1]) {
-        case 0x84: code(GLYPH_AE_BIG); break;    case 0xA4: code(GLYPH_AE); break;
-        case 0x96: code(GLYPH_OE_BIG); break;    case 0xB6: code(GLYPH_OE); break;
-        case 0x9C: code(GLYPH_UE_BIG); break;    case 0xBC: code(GLYPH_UE); break;
-        case 0x9F: code(GLYPH_SZ); break;
-        default: add("?");
-      }
-      p += 2;
-      continue;
-    }
-    if (p[0] == 0xC2 && p[1] == 0xB0) {   // degree sign: the glass has it only together with C or F
-      if (p[2] == 'C') { code(GLYPH_DEG_C); p += 3; }
-      else if (p[2] == 'F') { code(GLYPH_DEG_F); p += 3; }
-      else { add("'"); p += 2; }
-      continue;
-    }
-    add("?");                                                           // skip the sequence
-    p++;
-    while ((*p & 0xC0) == 0x80) p++;
-  }
-  out[n] = 0;
 }
 
 // ---------------------------------------------------------------------
@@ -230,7 +197,7 @@ void drawEffect(uint32_t dt) {   // date and time stay, the effect replaces the 
 int nextEffect() {
   for (uint8_t k = 1; k <= effects::COUNT; k++) {
     const uint8_t id = (effectId + k) % effects::COUNT;
-    if (settings.effects & (1 << id)) return id;
+    if ((settings.effects & (1 << id)) && effects::ready(id)) return id;
   }
   return -1;
 }
@@ -460,6 +427,7 @@ namespace app {
 void applySettings() {
   bank.setBrightness(settings.on ? settings.bright : 0);
   screen.setFlap(settings.flap);
+  screen.setDecrypt(settings.decrypt);
 }
 
 void notify(const char* text, uint16_t seconds) {
@@ -526,6 +494,7 @@ void setup() {
 
   net::begin();
   weather::begin();
+  quotes::begin();
   mqtt::begin();
 }
 

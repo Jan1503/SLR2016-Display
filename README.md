@@ -9,15 +9,23 @@ behind an Allegro UCN5833A, brought back to life with an ESP32-S3.
 
 - **Clock and weather**: date and time from NTP, the weather from [open-meteo.com](https://open-meteo.com)
   (no key needed): temperature, sky, wind, humidity and today and tomorrow with low, high and chance of rain
-- **Effects** below date and time, taking turns with the weather: Matrix rain, a flight through the stars,
-  Snake, fire, Game of Life and plasma. Which ones and how long is set in the web UI, where each can also be
-  shown at once
+- **Effects** below date and time, which stay, taking turns with the weather:
+  - *Word clock*: the time in words ("ES IST KURZ NACH HALB ZEHN"), flipping in when it changes
+  - *Quotes*: German quotations and Confucius from [zitat-service.de](https://www.zitat-service.de),
+    Chuck Norris facts (English) from [chucknorris.io](https://api.chucknorris.io), or your own lines
+  - *Forecast*: temperature curve, chance of rain and hours for the next 16 hours
+  - *Wave*: a line sways across the rows like on an oscilloscope
+  - *Typewriter*: the weather as a sentence, typed letter by letter
+  - *Matrix* rain, a flight through the *stars* and *Snake*
+
+  Which ones, how long and which sayings is set in the web UI, where each effect can also be shown at once
 - **Text**: up to 8 lines of 16 characters from the web UI
 - **Ticker**: a running text under the clock
 - **Messages** over everything for a while, also from scripts:
   `http://slr2016.local/api/notify?text=Hello&s=15`
 - **Split-flap effect**: a changed digit runs through the flaps before its new character, the change
   rolls over the board from top left; digits only turn through 0–9
+- **Decrypt**: instead of the flaps, random characters run through a cell before the new one settles
 - **Web UI** with a live preview of the glass, brightness, a place search for the weather, WiFi set-up
   and firmware update
 - **Home Assistant** through MQTT discovery, see below

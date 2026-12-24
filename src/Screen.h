@@ -1,6 +1,7 @@
 // What the 16 x 8 characters should show, with an optional split-flap effect:
 // a changed digit runs through the flaps that come before the new character,
 // like the drums of an old departure board. Digits only turn through 0-9.
+// "Decrypt" instead shows random characters a while before a letter settles.
 #pragma once
 #include <Arduino.h>
 
@@ -29,13 +30,14 @@ public:
 
   // ---- Animation ----
   void setFlap(bool on) { flap_ = on; }
+  void setDecrypt(bool on) { decrypt_ = on; }   // with the flap effect on: noise instead of flaps
   bool flap() const { return flap_; }
   void tick();               // advances the flaps and writes to the glass
   void finish();             // all cells at once to their target
 
 private:
   static uint8_t maxSteps(char from, char to);
-  static char flapBefore(char target, uint8_t k, bool digitRing);
+  char flapBefore(char target, uint8_t k, bool digitRing, uint16_t cell) const;
 
   SLO2016Bank* bank_ = nullptr;
   char     target_[CELLS];
@@ -44,4 +46,10 @@ private:
   uint32_t due_[CELLS] = {0};
   bool     ring_[CELLS] = {false};
   bool     flap_ = true;
+  bool     decrypt_ = false;
 };
+
+// UTF-8 to the SLR2016's characters: umlauts, ß and °C/°F become its own codes below 32
+void toGlass(const char* in, char* out, size_t size);
+// Word-wraps into lines of at most COLS; returns the number of lines, maxLines + 1 if it does not fit
+uint8_t wrapText(const char* text, char (*lines)[Screen::COLS + 1], uint8_t maxLines);

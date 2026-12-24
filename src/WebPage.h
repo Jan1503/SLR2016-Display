@@ -37,7 +37,7 @@ small{color:var(--dim)}
 <section><h2>Mode</h2>
 <div class="seg"><button data-mode="0">Clock</button><button data-mode="1">Text</button><button data-mode="2">Ticker</button></div>
 <label><span>Brightness</span><input type="range" id="bright" min="0" max="100"><small class="val" id="bv"></small></label>
-<label><span>Split-flap</span><input type="checkbox" id="flap"></label>
+<label><span>Changes</span><select id="anim"><option value="0">at once</option><option value="1">split-flap</option><option value="2">decrypt</option></select></label>
 <label><span>German</span><input type="checkbox" id="german"></label>
 </section>
 
@@ -47,6 +47,14 @@ small{color:var(--dim)}
 <label><span>Weather</span><input type="range" id="clockSec" min="5" max="300" step="5"><small class="val" id="csv"></small></label>
 <label><span>Each effect</span><input type="range" id="effectSec" min="5" max="120" step="5"><small class="val" id="esv"></small></label>
 <small id="fxNow"></small>
+</section>
+
+<section><h2>Quotes</h2>
+<small>For the Quotes effect. A saying is only taken if it fits the six rows below the clock.</small>
+<div id="qs"></div>
+<textarea id="own" rows="4" maxlength="470" style="width:100%;margin-top:6px" placeholder="Your own sayings, one per line"></textarea>
+<div class="row"><button onclick="post({ownQuotes:$('own').value})">Save lines</button><button class="main" onclick="post({showEffect:1})">Show one now</button></div>
+<small id="qNow"></small>
 </section>
 
 <section><h2>Text</h2>
@@ -123,14 +131,20 @@ function show(s){
   d.querySelector('input').onchange=()=>post({effects:[...document.querySelectorAll('[data-fx]')].reduce((m,e)=>m|(e.checked?1<<e.dataset.fx:0),0)});
   d.querySelector('button').onclick=()=>post({showEffect:i});$('fx').append(d);});
  $('fxNow').textContent=s.effectNow?'Now: '+s.effectNow:'';
+ if(!$('qs').children.length)['German quotations (zitat-service.de)','Confucius (zitat-service.de)','Chuck Norris facts, English (chucknorris.io)','My own lines'].forEach((n,i)=>{
+  const d=document.createElement('label');d.className='fx';d.innerHTML=`<input type="checkbox" data-q="${i}"><span>${n}</span>`;
+  d.querySelector('input').onchange=()=>post({quoteSrc:[...document.querySelectorAll('[data-q]')].reduce((m,e)=>m|(e.checked?1<<e.dataset.q:0),0)});$('qs').append(d);});
+ $('qNow').textContent='Fetching: '+s.quotes;
  $('mqttPass').placeholder=s.mqttPassSet?'(stored, empty keeps it)':'';
  $('wifiNow').textContent=s.online?`Connected to ${s.ssid}, ${s.ip}, ${s.rssi} dBm on channel ${s.channel}, AP ${s.bssid}`+(s.roam?`. Last look: ${s.roam}`:'')+(s.apChanges?`, ${s.apChanges} AP changes`:''):'Not connected.';
  $('ver').textContent='Version '+s.version+', up '+Math.floor(s.uptime/3600)+' h';
  if(editing())return;
- $('bright').value=s.bright;$('bv').textContent=s.bright+' %';$('flap').checked=s.flap;$('german').checked=s.german;
+ $('bright').value=s.bright;$('bv').textContent=s.bright+' %';$('anim').value=s.flap?(s.decrypt?2:1):0;$('german').checked=s.german;
  $('ticker').value=s.ticker;$('tickerMs').value=s.tickerMs;$('msv').textContent=s.tickerMs+' ms';
  const l=s.text.split('\n');document.querySelectorAll('#lines input').forEach((e,i)=>e.value=l[i]||'');
  $('tz').value=s.tz;
+ document.querySelectorAll('[data-q]').forEach(e=>e.checked=!!(s.quoteSrc&1<<e.dataset.q));
+ if(document.activeElement!==$('own'))$('own').value=s.ownQuotes;
  document.querySelectorAll('[data-fx]').forEach(e=>e.checked=!!(s.effects&1<<e.dataset.fx));
  $('clockSec').value=s.clockSec;$('csv').textContent=s.clockSec+' s';$('effectSec').value=s.effectSec;$('esv').textContent=s.effectSec+' s';
  $('mqttHost').value=s.mqttHost;$('mqttPort').value=s.mqttPort;$('mqttUser').value=s.mqttUser;
@@ -143,7 +157,7 @@ document.querySelectorAll('input,select').forEach(e=>['pointerdown','input','foc
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>post({mode:b.dataset.mode}));
 $('bright').oninput=e=>$('bv').textContent=e.target.value+' %';
 $('bright').onchange=e=>post({bright:e.target.value});
-$('flap').onchange=e=>post({flap:e.target.checked?1:0});
+$('anim').onchange=e=>post({flap:e.target.value>0?1:0,decrypt:e.target.value==2?1:0});
 $('german').onchange=e=>post({german:e.target.checked?1:0});
 $('tickerMs').oninput=e=>$('msv').textContent=e.target.value+' ms';
 $('tz').onchange=e=>post({tz:e.target.value});
