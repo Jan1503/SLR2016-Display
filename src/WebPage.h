@@ -110,7 +110,7 @@ function show(s){
  $('placeNow').textContent=s.place?`${s.place}${s.temp!==undefined?': '+s.temp.toFixed(1)+' °C, '+s.weather:''}`:'No place set.';
  $('mqttNow').textContent='Status: '+s.mqtt;
  $('mqttPass').placeholder=s.mqttPassSet?'(stored, empty keeps it)':'';
- $('wifiNow').textContent=s.online?`Connected to ${s.ssid}, ${s.ip} (${s.rssi} dBm)`:'Not connected.';
+ $('wifiNow').textContent=s.online?`Connected to ${s.ssid}, ${s.ip}, ${s.rssi} dBm on channel ${s.channel}, AP ${s.bssid}`+(s.roam?`. Last look: ${s.roam}`:'')+(s.apChanges?`, ${s.apChanges} AP changes`:''):'Not connected.';
  $('ver').textContent='Version '+s.version+', up '+Math.floor(s.uptime/3600)+' h';
  if(editing())return;
  $('bright').value=s.bright;$('bv').textContent=s.bright+' %';$('flap').checked=s.flap;$('german').checked=s.german;

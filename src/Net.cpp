@@ -41,6 +41,11 @@ void enter(State s) {
 }
 
 void connect() {
+  // Scan every channel and take the strongest access point. The default takes the first one it
+  // finds, starting at channel 1, which may be a far one.
+  WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
+  WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
+  WiFi.setAutoReconnect(true);
   WiFi.begin(settings.ssid, settings.pass);
   WiFi.setSleep(false);
   enter(State::Connecting);
@@ -80,6 +85,88 @@ void onOnline() {
   app::notify(WiFi.localIP().toString().c_str(), 5);
 }
 
+// ---- Roaming -------------------------------------------------------------
+// The ESP32 stays on the access point it joined, even when it walks away or a near one comes back
+// after a restart. So all channels are scanned 20 s after each connection and after 15 s below
+// -65 dBm (at most every 5 minutes); an access point of the same network at least 8 dB stronger
+// -> move to it. Nothing to win on a strong link (-45 dBm or better). Same as in Phosphor.
+
+uint32_t connectedAt = 0;
+uint32_t weakSince = 0;
+uint32_t lastScan = 0;
+bool firstLook = false;
+bool roamScanning = false;
+uint16_t apChanges = 0;
+char roamNote[48] = "";
+
+void roamNoteSet(const char* s) {
+  strlcpy(roamNote, s, sizeof(roamNote));
+  Serial.printf("WiFi: %s\n", s);
+}
+
+void roam() {
+  const uint32_t now = millis();
+  if (WiFi.status() != WL_CONNECTED) {
+    connectedAt = 0;
+    weakSince = 0;
+    return;
+  }
+  if (!connectedAt) {
+    connectedAt = now;
+    firstLook = true;
+  }
+  if (roamScanning) {
+    const int n = WiFi.scanComplete();
+    if (n == WIFI_SCAN_RUNNING) return;
+    roamScanning = false;
+    if (n < 0) return;
+    const int cur = WiFi.RSSI();
+    const String curB = WiFi.BSSIDstr();
+    int best = -1;
+    for (int i = 0; i < n; i++)
+      if (WiFi.SSID(i) == settings.ssid && WiFi.BSSIDstr(i) != curB &&
+          (best < 0 || WiFi.RSSI(i) > WiFi.RSSI(best)))
+        best = i;
+    char t[48];
+    if (best >= 0 && WiFi.RSSI(best) >= cur + 8) {
+      uint8_t bssid[6];
+      memcpy(bssid, WiFi.BSSID(best), 6);
+      const int ch = WiFi.channel(best);
+      snprintf(t, sizeof(t), "%d dBm -> %d dBm on ch %d", cur, (int)WiFi.RSSI(best), ch);
+      roamNoteSet(t);
+      WiFi.scanDelete();
+      apChanges++;
+      WiFi.begin(settings.ssid, settings.pass, ch, bssid);
+    } else {
+      snprintf(t, sizeof(t), "%d dBm, nothing better", cur);
+      roamNoteSet(t);
+      WiFi.scanDelete();
+    }
+    return;
+  }
+  const int rssi = WiFi.RSSI();
+  if (rssi == 0 || rssi >= -45) {
+    weakSince = 0;
+    firstLook = false;
+    return;
+  }
+  bool look = false;
+  if (firstLook && now - connectedAt > 20000) {
+    firstLook = false;
+    look = true;
+  }
+  if (rssi < -65) {
+    if (!weakSince) weakSince = now;
+    if (now - weakSince > 15000 && (!lastScan || now - lastScan > 300000)) look = true;
+  } else {
+    weakSince = 0;
+  }
+  if (look) {
+    lastScan = now;
+    roamScanning = WiFi.scanNetworks(true, false, false, 120) == WIFI_SCAN_RUNNING;
+  }
+}
+
 // ---- Web handlers ------------------------------------------------------
 
 void copyArg(const char* name, char* dst, size_t size) {
@@ -112,6 +199,10 @@ void handleStatus() {
   doc["online"] = online();
   doc["ip"] = address();
   doc["rssi"] = online() ? WiFi.RSSI() : 0;
+  doc["channel"] = online() ? WiFi.channel() : 0;
+  doc["bssid"] = online() ? WiFi.BSSIDstr() : "";
+  doc["apChanges"] = apChanges;
+  doc["roam"] = roamNote;
   doc["uptime"] = millis() / 1000;
   doc["mqttHost"] = settings.mqttHost;
   doc["mqttPort"] = settings.mqttPort;
@@ -160,6 +251,10 @@ void handleNotify() {
 }
 
 void handleScan() {
+  if (roamScanning) {   // one scan at a time
+    while (WiFi.scanComplete() == WIFI_SCAN_RUNNING) delay(10);
+    roamScanning = false;
+  }
   const int n = WiFi.scanNetworks();
   JsonDocument doc;
   JsonArray list = doc.to<JsonArray>();
@@ -276,6 +371,7 @@ void loop() {
       break;
     case State::Online:
       // the core reconnects by itself after a drop
+      roam();
       break;
   }
 

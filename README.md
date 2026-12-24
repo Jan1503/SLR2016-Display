@@ -18,6 +18,8 @@ behind an Allegro UCN5833A, brought back to life with an ESP32-S3.
 - **Web UI** with a live preview of the glass, brightness, a place search for the weather, WiFi set-up
   and firmware update
 - **Home Assistant** through MQTT discovery, see below
+- **WiFi roaming**: joins the strongest access point of the network, looks again 20 s after each
+  connection and when the signal stays below -65 dBm, and moves to one at least 8 dB stronger
 - German or English on the glass, with real umlauts, ß and °C from the SLR2016's own character set
 
 ### First start
