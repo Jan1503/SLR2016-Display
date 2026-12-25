@@ -142,7 +142,7 @@ int revealCols = 0;   // the curve is drawn from left to right
 void forecastDraw() {
   const weather::Data w = weather::get();
   clearGrid();
-  if (!w.valid) { putBlock(settings.german ? "Wetter l\x14" "dt" : "Loading weather", 0, H); return; }
+  if (!w.valid) { putBlock(settings.german ? "Wetter l" GLYPH_STR_AE "dt" : "Loading weather", 0, H); return; }
   int lo = 127, hi = -128, rain = 0;
   for (int i = 0; i < weather::Data::HOURS; i++) {
     lo = min<int>(lo, w.hourT[i]);
@@ -195,7 +195,7 @@ void typewriterStart() {
   const bool de = settings.german;
   char text[200] = "";
   if (!w.valid) {
-    strlcpy(text, de ? "Das Wetter l\x14" "dt noch." : "The weather is still loading.", sizeof(text));
+    strlcpy(text, de ? "Das Wetter l" GLYPH_STR_AE "dt noch." : "The weather is still loading.", sizeof(text));
   } else {
     // as many sentences as fit
     char part[3][80];

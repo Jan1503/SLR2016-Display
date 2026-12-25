@@ -70,6 +70,9 @@ private:
   uint32_t _mClk = 0, _mData = 0, _mStrobe = 0, _mOE = 0;
   uint32_t _mD[7] = {0}, _mA[2] = {0};
   uint32_t _lastUpdateUs = 0;
+  static constexpr uint32_t REFRESH_STEP_US = 250000;   // one display every 250 ms: all in 8 s
+  uint32_t _refreshDueUs = 0;
+  uint8_t  _refreshNext = 0;
   uint32_t _pwmHz = BL_PWM_FREQ;
   uint8_t  _bright = 100;
 };

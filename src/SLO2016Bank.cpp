@@ -211,9 +211,19 @@ void SLO2016Bank::forceRefresh() { memset(_shown, 0xFF, sizeof(_shown)); }
 
 void SLO2016Bank::update() {
   const uint32_t t0 = micros();
+  // Now and then one display is written again in full, in turn. A stray WR
+  // pulse can put a character into a display that is not being written
+  // (seen: a digit of the seconds in the neighbouring display); as only
+  // changed cells are written, it would stay there for good otherwise.
+  int8_t refresh = -1;
+  if ((int32_t)(t0 - _refreshDueUs) >= 0) {
+    _refreshDueUs = t0 + REFRESH_STEP_US;
+    refresh = _refreshNext;
+    _refreshNext = (_refreshNext + 1) % NUM_DISPLAYS;
+  }
   for (uint8_t d = 0; d < NUM_DISPLAYS; d++) {
     uint8_t codes[DIGITS];
-    uint8_t mask = 0;
+    uint8_t mask = d == refresh ? 0x0F : 0;
     for (uint8_t j = 0; j < DIGITS; j++) {          // j = digit from the left
       const uint16_t pos = posOf(d, j);
       const uint8_t addr = _digit0Right ? (DIGITS - 1 - j) : j;

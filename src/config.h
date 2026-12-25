@@ -90,7 +90,7 @@
 // ---------------------------------------------------------------------
 //  Characters of the SLR2016 below code 32 (read off the glass with "chars")
 // ---------------------------------------------------------------------
-#define GLYPH_AE       '\x14'   // ä
+#define GLYPH_AE       '\x16'   // ä (0x14 is an a with one dot)
 #define GLYPH_AE_BIG   '\x15'   // Ä
 #define GLYPH_OE_BIG   '\x17'   // Ö
 #define GLYPH_OE       '\x18'   // ö
@@ -99,6 +99,6 @@
 #define GLYPH_DEG_C    '\x1B'   // °C in one digit
 #define GLYPH_DEG_F    '\x1C'   // °F in one digit
 #define GLYPH_SZ       '\x1D'   // ß
-#define GLYPH_STR_AE   "\x14"
+#define GLYPH_STR_AE   "\x16"
 #define GLYPH_STR_UE   "\x1A"
 #define GLYPH_STR_DEG_C "\x1B"
